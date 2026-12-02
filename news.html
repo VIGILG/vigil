@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#193a36">
+    <meta name="description" content="VIGIL community news feed with visible sourcing, claim status, and audit trails.">
+    <title>VIGIL — News & Community</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="news.css">
+    <script src="news.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#news-main">Skip to news feed</a>
+    <header class="news-header">
+      <a class="brand" href="news.html" aria-label="VIGIL News home">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span>VIGIL <small>NEWS & COMMUNITY</small></span>
+      </a>
+      <div class="header-links">
+        <a class="header-link" href="index.html">Observer console</a>
+        <span class="api-status" id="api-status" role="status">Connecting…</span>
+        <button class="button button-primary" id="open-composer" type="button">Create post</button>
+      </div>
+    </header>
+
+    <main id="news-main" class="page-shell">
+      <section class="intro-panel">
+        <p class="eyebrow">OPEN SOURCES. VISIBLE EVIDENCE.</p>
+        <h1>News moves fast.<br><span>Verification takes evidence.</span></h1>
+        <p>Follow source links, inspect a content fingerprint, and compare community review. A link, hash, or vote is a lead for checking—not proof that a claim is true.</p>
+        <div class="truth-strip">
+          <span class="status-dot" aria-hidden="true"></span>
+          <strong>Claims are unverified until reviewed.</strong>
+          <span>Domain reputation is unrated in this prototype.</span>
+        </div>
+      </section>
+
+      <div class="news-layout">
+        <section class="feed-column" aria-labelledby="feed-heading">
+          <div class="feed-heading">
+            <div>
+              <p class="eyebrow">COMMUNITY FEED</p>
+              <h2 id="feed-heading">Recent posts</h2>
+            </div>
+            <button class="button button-outline" id="refresh-feed" type="button">Refresh</button>
+          </div>
+          <p class="page-notice" id="feed-notice">Posts and votes are community-submitted. Review original sources before sharing claims.</p>
+          <div id="feed-list" class="feed-list" aria-live="polite"></div>
+          <p class="feed-message" id="feed-message" role="status"></p>
+        </section>
+
+        <aside class="ledger-column">
+          <section class="ledger-card">
+            <p class="eyebrow">CREATOR APPRECIATION</p>
+            <h2>Creator Reward Points / Support Bonus</h2>
+            <p class="ledger-copy">Posts can earn points as people view, open, and watch them. Points are a friendly engagement indicator, not cash or a payout balance.</p>
+            <label for="creator-id">Creator ID</label>
+            <div class="creator-lookup">
+              <input id="creator-id" type="text" maxlength="64" autocomplete="off" value="creator-demo">
+              <button id="load-rewards" class="button button-outline" type="button">View points</button>
+            </div>
+            <div class="share-equation reward-badge">
+              <div><strong id="reward-points">—</strong><span>Creator Reward Points</span></div>
+              <span class="equation-divider" aria-hidden="true">✦</span>
+              <div><strong>Thanks!</strong><span>Support Bonus</span></div>
+            </div>
+            <dl class="earnings-metrics">
+              <div><dt>Impressions</dt><dd id="earning-impressions">—</dd></div>
+              <div><dt>Clicks</dt><dd id="earning-clicks">—</dd></div>
+              <div><dt>Watch time</dt><dd id="earning-watch">—</dd></div>
+            </dl>
+            <p class="rate-note" id="reward-notice">Points reflect unverified engagement events and are not redeemable or guaranteed.</p>
+            <div id="earnings-posts" class="earnings-posts"></div>
+          </section>
+          <section class="principles-card">
+            <p class="eyebrow">HOW TO READ THIS FEED</p>
+            <ul>
+              <li><strong>UNVERIFIED</strong> means no independent review is represented here.</li>
+              <li><strong>Source domain</strong> is shown as unrated; no reputation service is connected.</li>
+              <li><strong>Community votes</strong> are signals, not fact-check verdicts.</li>
+              <li>Hashes identify submitted content and do not prove origin, date, or accuracy.</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+      <footer class="news-footer">VIGIL prototype · No ad network, independent fact-checking authority, or verified news service is connected.</footer>
+    </main>
+
+    <dialog id="composer-dialog" class="modal">
+      <form id="post-form">
+        <div class="modal-heading">
+          <div><p class="eyebrow">COMMUNITY CONTRIBUTION</p><h2>Create a post</h2></div>
+          <button class="icon-close" id="close-composer" type="button" aria-label="Close">×</button>
+        </div>
+        <p class="modal-notice">Every post needs a primary HTTPS source URL or source SHA-256. Posts are initially marked UNVERIFIED; the source itself is not checked automatically.</p>
+        <label for="post-creator">Creator ID <span>Use the same ID to see your reward points.</span></label>
+        <input id="post-creator" name="creator_id" type="text" minlength="2" maxlength="64" pattern="[A-Za-z0-9._-]+" value="creator-demo" required>
+        <label for="post-type">Post format</label>
+        <select id="post-type" name="post_type">
+          <option value="text">Text</option>
+          <option value="image">Image link</option>
+          <option value="video">Short video link</option>
+        </select>
+        <label for="post-title">Headline</label>
+        <input id="post-title" name="title" type="text" maxlength="160" required>
+        <label for="post-content">Post text <span>Keep claims precise; say what is known and what is not.</span></label>
+        <textarea id="post-content" name="content" rows="5" maxlength="10000" required></textarea>
+        <label for="post-source-url">Primary source URL <span>HTTPS only; leave blank if supplying a source hash.</span></label>
+        <input id="post-source-url" name="source_url" type="url" maxlength="2048" placeholder="https://source.example/article">
+        <label for="post-source-hash">Source SHA-256 <span>Optional if a primary source URL is supplied.</span></label>
+        <input id="post-source-hash" name="source_sha256" type="text" minlength="64" maxlength="64" pattern="[0-9a-fA-F]{64}" placeholder="64 hexadecimal characters">
+        <label for="post-media-url">Image/video HTTPS URL <span>Required for image and video posts; external media is not uploaded.</span></label>
+        <input id="post-media-url" name="media_url" type="url" maxlength="2048" placeholder="https://media.example/clip.mp4">
+        <div class="modal-actions">
+          <button class="button button-outline" id="cancel-composer" type="button">Cancel</button>
+          <button class="button button-primary" type="submit" id="publish-post">Publish unverified post</button>
+        </div>
+        <p id="post-form-status" class="form-status" role="status"></p>
+      </form>
+    </dialog>
+
+    <dialog id="post-detail-dialog" class="modal detail-modal">
+      <div class="modal-heading">
+        <div><p class="eyebrow">POST & VERIFICATION AUDIT TRAIL</p><h2 id="detail-title">Post details</h2></div>
+        <button class="icon-close" id="close-detail" type="button" aria-label="Close">×</button>
+      </div>
+      <div id="detail-content" class="detail-content"></div>
+      <section class="audit-trail" aria-labelledby="audit-heading">
+        <h3 id="audit-heading">Verification audit trail</h3>
+        <dl>
+          <div><dt>Claim status</dt><dd id="detail-claim-status">UNVERIFIED</dd></div>
+          <div><dt>Source domain reputation</dt><dd id="detail-domain-reputation">UNRATED — no registry connected</dd></div>
+          <div><dt>Community fact-check votes</dt><dd id="detail-votes">No votes yet</dd></div>
+          <div><dt>SHA-256 content fingerprint</dt><dd><code id="detail-hash"></code><button class="text-button" id="copy-content-hash" type="button">Copy</button></dd></div>
+          <div><dt>Primary source</dt><dd id="detail-source"></dd></div>
+        </dl>
+      </section>
+      <div class="ad-slot detail-ad" data-ad-slot="post-detail" aria-label="Advertisement placement">
+        <span>Advertisement placement</span><strong>Network not connected</strong><small>Transparent ad slot preview · no script or tracking vendor is loaded.</small>
+      </div>
+    </dialog>
+  </body>
+</html>

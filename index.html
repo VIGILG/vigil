@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#153f34">
+    <meta name="description" content="VIGIL offline-first election observer reporting prototype.">
+    <title>VIGIL — Observer Console</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#app-main">Skip to app</a>
+    <header class="app-header">
+      <a class="brand" href="#" aria-label="VIGIL observer console">
+        <span class="brand-symbol" aria-hidden="true">V</span>
+        <span>VIGIL <small>OBSERVER CONSOLE</small></span>
+      </a>
+      <a class="button button-secondary" href="news.html">News hub</a>
+      <div class="header-status">
+        <span id="connection-indicator" class="connection-dot" aria-hidden="true"></span>
+        <span id="connection-label">Checking connection</span>
+      </div>
+      <button class="icon-button settings-trigger" id="settings-open" type="button" aria-label="Open settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7-.2.1a7.8 7.8 0 0 1-1.6.9l-.2.1-.3 1.9h-2.8l-.3-1.9-.2-.1a7.8 7.8 0 0 1-1.6-.9l-.2-.1-1.7.7-1.4-2.4 1.4-1.1.1-.2a7.4 7.4 0 0 1 0-1.8l-.1-.2-1.4-1.1 1.4-2.4 1.7.7.2-.1a7.8 7.8 0 0 1 1.6-.9l.2-.1.3-1.9h2.8l.3 1.9.2.1a7.8 7.8 0 0 1 1.6.9l.2.1 1.7-.7 1.4 2.4-1.4 1.1-.1.2a7.4 7.4 0 0 1 0 1.8Z"></path></svg>
+      </button>
+    </header>
+
+    <div class="app-layout">
+      <aside class="side-panel">
+        <div class="observer-card">
+          <div class="observer-avatar" aria-hidden="true">O</div>
+          <div><strong id="observer-display">Local observer</strong><span id="observer-trust">UNVERIFIED DEVICE</span></div>
+        </div>
+        <nav class="side-nav" aria-label="Main navigation">
+          <button type="button" class="nav-item is-active" data-tab="submit">
+            <span class="nav-icon" aria-hidden="true">▤</span><span>Submit result</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="sos">
+            <span class="nav-icon" aria-hidden="true">!</span><span>Security alert</span><span class="nav-count" id="sos-nav-count">0</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="dashboard">
+            <span class="nav-icon" aria-hidden="true">▥</span><span>Live dashboard</span>
+          </button>
+        </nav>
+        <div class="side-privacy">
+          <span class="privacy-icon" aria-hidden="true">◇</span>
+          <strong>Evidence, not certainty</strong>
+          <p>Reports can be incomplete or wrong. Every public submission remains unverified until independently reviewed.</p>
+        </div>
+        <div class="side-footer">VIGIL prototype · Not an official election system</div>
+      </aside>
+
+      <main id="app-main" class="main-content">
+        <div class="demo-banner" id="demo-banner">
+          <span aria-hidden="true">!</span>
+          <p><strong>DEMO DATA:</strong> Sample polling locations and dashboard figures are fictional. Do not submit real or sensitive election data using this prototype.</p>
+        </div>
+        <div class="runtime-banner" id="runtime-banner" role="status" hidden></div>
+
+        <section class="view-panel is-visible" id="view-submit" data-view="submit">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">FIELD REPORTING <span class="sample-chip">DEMO</span></p>
+              <h1>Submit a result</h1>
+              <p class="subheading">Record the figures shown on the polling unit result sheet.</p>
+            </div>
+            <span class="status-pill pending-pill" id="queue-badge">0 pending sync</span>
+          </div>
+          <div class="notice notice-caution">
+            <span aria-hidden="true">i</span>
+            <p>This prototype does not verify Form EC8A authenticity, observer accreditation, or official status. Sample geography is synthetic.</p>
+          </div>
+
+          <form id="result-form" novalidate>
+            <section class="form-card" aria-labelledby="location-title">
+              <div class="card-heading">
+                <span class="step-number">01</span>
+                <div><h2 id="location-title">Polling location</h2><p>Choose the location recorded for this report.</p></div>
+              </div>
+              <div class="form-grid location-grid">
+                <label>State / FCT
+                  <select id="state-select" required><option value="">Loading states…</option></select>
+                </label>
+                <label>LGA
+                  <select id="lga-select" required disabled><option value="">Select a state first</option></select>
+                </label>
+                <label>Ward
+                  <select id="ward-select" required disabled><option value="">Select an LGA first</option></select>
+                </label>
+                <label>Polling unit
+                  <select id="pu-select" required disabled><option value="">Select a ward first</option></select>
+                </label>
+              </div>
+              <p class="selected-voters" id="registered-count">Select a polling unit to load its registered-voter limit.</p>
+              <p class="demo-location-note" id="demo-location-note" hidden>DEMO LOCATION — not an official INEC polling unit</p>
+            </section>
+
+            <section class="form-card" aria-labelledby="numbers-title">
+              <div class="card-heading">
+                <span class="step-number">02</span>
+                <div><h2 id="numbers-title">Voter counts</h2><p>Enter non-negative whole numbers as recorded.</p></div>
+              </div>
+              <div class="form-grid number-grid">
+                <label>Accredited voters
+                  <input id="accredited" type="number" min="0" step="1" inputmode="numeric" required>
+                </label>
+                <label>Valid votes
+                  <input id="valid-votes" type="number" min="0" step="1" inputmode="numeric" required>
+                </label>
+                <label>Rejected votes
+                  <input id="rejected-votes" type="number" min="0" step="1" inputmode="numeric" required>
+                </label>
+              </div>
+              <div class="validation-message" id="math-status" role="status" aria-live="polite">
+                Select a polling unit and enter the vote counts to validate.
+              </div>
+              <div class="party-heading"><h3>Party totals</h3><span>Must sum to valid votes</span></div>
+              <div class="form-grid party-grid">
+                <label>APC <input id="party-apc" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+                <label>LP <input id="party-lp" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+                <label>PDP <input id="party-pdp" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+                <label>NDC <input id="party-ndc" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+                <label>ADC <input id="party-adc" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+                <label>APM <input id="party-apm" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+                <label>PRP <input id="party-prp" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+                <label>SDP <input id="party-sdp" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+                <label>OTH <input id="party-oth" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>
+              </div>
+            </section>
+
+            <section class="form-card" aria-labelledby="evidence-title">
+              <div class="card-heading">
+                <span class="step-number">03</span>
+                <div><h2 id="evidence-title">Evidence and capture</h2><p>Photo and location are optional and permission-based.</p></div>
+              </div>
+              <label class="upload-box" for="result-photo">
+                <span class="upload-icon" aria-hidden="true">＋</span>
+                <span><strong>Take or choose a result-sheet photo</strong><small>Image is hashed and kept locally; the current API does not upload image bytes.</small></span>
+                <input id="result-photo" type="file" accept="image/*" capture="environment">
+              </label>
+              <div class="file-status" id="photo-status">No photo selected.</div>
+              <div class="capture-row">
+                <button class="button button-secondary" type="button" id="capture-gps">Capture GPS</button>
+                <span id="gps-status">Location not captured</span>
+              </div>
+              <label class="consent-row"><input id="location-consent" type="checkbox"> Include my location with this report (optional)</label>
+              <label class="consent-row"><input id="demo-consent" type="checkbox" required> I understand this prototype uses synthetic geography and does not verify or certify results.</label>
+            </section>
+            <div class="form-actions">
+              <button class="button button-primary" type="submit" id="submit-result" disabled>Validate and save report</button>
+              <span class="action-hint">Report is stored on this device first.</span>
+            </div>
+          </form>
+
+          <section class="queued-card" id="sms-panel" hidden aria-live="polite">
+            <div class="queue-heading"><span class="queue-icon" aria-hidden="true">✓</span><div><h2>Saved to this device</h2><p>Sync status: <strong id="result-queue-status">pending / unverified</strong></p></div></div>
+            <p id="sync-detail">When the server is reachable, the app can retry this report.</p>
+            <label for="result-sms-output">SMS fallback · each segment is at most 160 characters</label>
+            <textarea id="result-sms-output" rows="3" readonly></textarea>
+            <div class="inline-actions"><button class="button button-secondary" type="button" id="copy-result-sms">Copy part 1</button><a class="button button-secondary" id="open-result-sms" href="#">Open SMS app</a></div>
+          </section>
+        </section>
+
+        <section class="view-panel" id="view-sos" data-view="sos" hidden>
+          <div class="page-heading">
+            <div><p class="eyebrow">YEAR-ROUND COMMUNITY SAFETY</p><h1>Security alert</h1><p class="subheading">Report urgent safety concerns during elections and throughout the year.</p></div>
+          </div>
+          <div class="notice notice-danger">
+            <span aria-hidden="true">!</span>
+            <p><strong>Not an emergency service.</strong> This app does not dispatch responders. If you are in immediate danger, call your local emergency line when safe; contacts you save remain on this device.</p>
+          </div>
+          <section class="form-card sos-card">
+            <label>Threat type
+              <select id="threat-type">
+                <option value="kidnapping_abduction">Kidnapping / Abduction</option>
+                <option value="bandit_armed_gang">Bandit / Armed Gang Sighting</option>
+                <option value="highway_ambush_roadblock">Highway Ambush / Roadblock</option>
+                <option value="ballot_snatching">Ballot Snatching</option>
+                <option value="voter_intimidation">Voter Intimidation</option>
+                <option value="violent_attack">Violent Attack</option>
+                <option value="vote_buying">Vote Buying</option>
+              </select>
+            </label>
+            <label>Severity <span id="severity-value">3 — Serious</span>
+              <input id="severity" type="range" min="1" max="5" value="3">
+            </label>
+            <label class="consent-row"><input id="sos-location-consent" type="checkbox" checked> Include my current location (requested when you prepare an alert; shared only in this alert)</label>
+            <button type="button" class="panic-button" id="panic-button">
+              <span class="panic-mark" aria-hidden="true">!</span>
+              <span><strong>Prepare security alert</strong><small>One more confirmation before sending</small></span>
+            </button>
+            <p class="sos-note">Alerts may be unverified and are rate-limited. Nearby warning queueing requires an authenticated observer, shared GPS, and opted-in devices 8–15 km away; a queued warning is not confirmed delivery or emergency dispatch. Use Settings to save trusted contacts or call 112 where available.</p>
+          </section>
+          <section class="queued-card" id="sos-result" hidden aria-live="polite">
+            <div class="queue-heading"><span class="queue-icon warning-icon" aria-hidden="true">!</span><div><h2>Alert recorded locally</h2><p id="sos-trust">UNVERIFIED_PUBLIC · pending review</p></div></div>
+            <p id="sos-detail"></p>
+            <p class="sos-map-detail" id="sos-map-detail"></p>
+            <div class="inline-actions safety-actions">
+              <button class="button button-danger" type="button" id="share-sos-alert">Share alert</button>
+              <a class="button button-secondary emergency-call" href="tel:112">Call 112 / Emergency Line</a>
+            </div>
+            <label for="sos-sms-output">Machine-coded SMS · each segment is at most 160 characters</label>
+            <textarea id="sos-sms-output" rows="3" readonly></textarea>
+            <div class="inline-actions"><button class="button button-secondary" type="button" id="copy-sos-sms">Copy part 1</button><a class="button button-secondary" id="open-sos-sms" href="#">Open code SMS</a></div>
+          </section>
+          <section class="privacy-lock-card">
+            <div><p class="eyebrow">DEVICE PRIVACY</p><h2>Duress / privacy lock</h2><p>Hides app content on this screen only. It does not erase stored reports or protect data from device-level access.</p></div>
+            <button class="button button-secondary" id="duress-setup" type="button">Set privacy PIN</button>
+          </section>
+        </section>
+
+        <section class="view-panel" id="view-dashboard" data-view="dashboard" hidden>
+          <div class="page-heading">
+            <div><p class="eyebrow">COLLATION OVERVIEW</p><h1>Live dashboard</h1><p class="subheading">Reports are observations, not official results.</p></div>
+            <button class="button button-secondary" type="button" id="refresh-dashboard">Refresh</button>
+          </div>
+          <div class="notice notice-caution" id="dashboard-notice"><span aria-hidden="true">i</span><p>Totals include unverified submissions. Sample fallback figures are fictional and must not inform real-world decisions.</p></div>
+          <div class="dashboard-source" id="dashboard-source">Loading dashboard…</div>
+          <div class="metric-grid">
+            <article class="metric-card"><span>Reports received</span><strong id="metric-reports">—</strong><small>Not independently verified</small></article>
+            <article class="metric-card"><span>Polling units reporting</span><strong id="metric-units">—</strong><small>Coverage is incomplete</small></article>
+            <article class="metric-card"><span>Accredited voters</span><strong id="metric-accredited">—</strong><small>Reported total</small></article>
+            <article class="metric-card"><span>Votes reported</span><strong id="metric-votes">—</strong><small>Valid + rejected</small></article>
+          </div>
+          <section class="dashboard-card"><div class="section-title"><h2>Party totals</h2><span>Unverified aggregate</span></div><div id="party-totals" class="party-totals"></div></section>
+          <section class="dashboard-card"><div class="section-title"><h2>Flagged anomalies</h2><span id="anomaly-count">0</span></div><div id="anomaly-list" class="alert-list"></div></section>
+          <section class="dashboard-card"><div class="section-title"><h2>Community security warnings</h2><span id="threat-count">0</span></div><div id="threat-list" class="alert-list"></div><p class="modal-help">Warnings may be unverified. Proximity figures show opted-in observers queued for warning, not confirmed deliveries or your personal distance. Confirm conditions with trusted local sources and avoid a reported area when safe.</p></section>
+        </section>
+      </main>
+    </div>
+
+    <nav class="bottom-nav" aria-label="App tabs">
+      <button type="button" class="bottom-nav-item is-active" data-tab="submit"><span aria-hidden="true">▤</span><small>Submit</small></button>
+      <button type="button" class="bottom-nav-item" data-tab="sos"><span aria-hidden="true">!</span><small>Safety</small></button>
+      <button type="button" class="bottom-nav-item" data-tab="dashboard"><span aria-hidden="true">▥</span><small>Dashboard</small></button>
+    </nav>
+
+    <dialog id="settings-dialog" class="modal">
+      <form method="dialog" class="modal-close-form"><button class="icon-button" aria-label="Close settings">×</button></form>
+      <p class="eyebrow">CONNECTION</p><h2>App settings</h2>
+      <label for="api-url">Backend base URL</label>
+      <input id="api-url" type="url" autocomplete="url" placeholder="https://your-api.example">
+      <p class="modal-help">Use HTTPS when hosted. On a phone, 127.0.0.1 points to the phone itself. Do not put secret keys in this setting.</p>
+      <label for="observer-token">Observer session token (optional)</label>
+      <input id="observer-token" type="password" autocomplete="off" placeholder="Paste an issued token">
+      <label for="observer-id-input">Enrolled observer ID (needed with a session token)</label>
+      <input id="observer-id-input" type="text" autocomplete="off" placeholder="The ID used to issue this token">
+      <p class="modal-help">Tokens can be issued locally by an administrator. Keep them private and do not enter a shared service secret here.</p>
+      <section class="contact-settings" aria-labelledby="contacts-title">
+        <p class="eyebrow">LOCAL SAFETY PLAN</p>
+        <h3 id="contacts-title">Emergency contacts &amp; local support</h3>
+        <p class="modal-help">Save up to three trusted numbers, such as family, a local vigilante lead, or a security line. They stay in this browser and are not uploaded.</p>
+        <label for="trusted-contact-1">Trusted contact 1</label>
+        <input id="trusted-contact-1" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="+2348012345678">
+        <label for="trusted-contact-2">Trusted contact 2</label>
+        <input id="trusted-contact-2" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="+2348012345678">
+        <label for="trusted-contact-3">Trusted contact 3</label>
+        <input id="trusted-contact-3" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="+2348012345678">
+        <div class="inline-actions"><button class="button button-secondary" type="button" id="save-contacts">Save contacts</button><a class="button button-danger emergency-call" href="tel:112">Call 112 / Emergency Line</a></div>
+        <div id="saved-contact-actions" class="saved-contact-actions" aria-live="polite"></div>
+      </section>
+      <div class="modal-actions"><button class="button button-secondary" type="button" id="test-api">Test connection</button><button class="button button-primary" type="button" id="save-settings">Save settings</button></div>
+      <p id="settings-status" role="status" aria-live="polite"></p>
+    </dialog>
+
+    <dialog id="confirm-sos-dialog" class="modal confirm-modal">
+      <p class="eyebrow">SAFETY CHECK</p><h2>Prepare this alert?</h2>
+      <p>This stores an unverified alert and may include your location only if you opted in. It does not summon emergency responders.</p>
+      <div class="modal-actions"><button class="button button-secondary" type="button" id="cancel-sos">Cancel</button><button class="button button-danger" type="button" id="confirm-sos">Save alert</button></div>
+    </dialog>
+
+    <dialog id="pin-dialog" class="modal">
+      <form method="dialog" class="modal-close-form"><button class="icon-button" aria-label="Close PIN dialog">×</button></form>
+      <p class="eyebrow">LOCAL PRIVACY ONLY</p><h2 id="pin-title">Set privacy PIN</h2>
+      <label for="pin-input">Private PIN (6–12 digits)</label><input id="pin-input" type="password" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" autocomplete="new-password">
+      <label for="duress-pin-input">Duress PIN (different, 6–12 digits)</label><input id="duress-pin-input" type="password" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" autocomplete="new-password">
+      <p class="modal-help">The private PIN unlocks the app. The duress PIN displays a neutral decoy screen in this app only. PINs are stored as local hashes; this does not encrypt or erase reports or protect browser/device storage.</p>
+      <div class="modal-actions"><button class="button button-secondary" type="button" id="cancel-pin">Cancel</button><button class="button button-primary" type="button" id="save-pin">Set PIN</button></div>
+      <p id="pin-status" role="status"></p>
+    </dialog>
+
+    <section class="privacy-screen" id="privacy-screen" hidden aria-label="Privacy lock">
+      <div class="privacy-lock-mark" aria-hidden="true">V</div><h1 id="privacy-title">VIGIL is locked</h1>
+      <p id="privacy-message">Local screen privacy only. Data remains on this device.</p>
+      <div id="unlock-controls">
+        <label for="unlock-pin">Privacy PIN</label><input id="unlock-pin" type="password" inputmode="numeric" autocomplete="off">
+        <button class="button button-primary" id="unlock-app" type="button">Unlock</button>
+        <p id="unlock-status" role="status"></p>
+      </div>
+    </section>
+  </body>
+</html>

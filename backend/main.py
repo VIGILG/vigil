@@ -1,0 +1,1200 @@
+"""VIGIL FastAPI entry point; SQLite is the immediate local backend."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+try:
+    from .audit_engine import (
+        create_security_alert,
+        record_audit,
+        record_result,
+        record_sos,
+        sha256_hex,
+    )
+    from .seed_nigeria_db import (
+        DEFAULT_DB,
+        connect_database,
+        initialize_database,
+        seed_demo_geography,
+        seed_states,
+    )
+    from .sms_protocol import (
+        ProtocolError,
+        ResultPacket,
+        SosPacket,
+        decode_frames,
+        parse_frame,
+    )
+    from .threat_broadcaster import queue_sos_warning
+except ImportError:
+    from audit_engine import (
+        create_security_alert,
+        record_audit,
+        record_result,
+        record_sos,
+        sha256_hex,
+    )
+    from seed_nigeria_db import (
+        DEFAULT_DB, connect_database, initialize_database,
+        seed_demo_geography, seed_states,
+    )
+    from sms_protocol import ProtocolError, ResultPacket, SosPacket, decode_frames, parse_frame
+    from threat_broadcaster import queue_sos_warning
+
+API_PREFIX = "/api/v1"
+DATABASE_PATH = Path(os.environ.get("VIGIL_DB_PATH", str(DEFAULT_DB))).resolve()
+WEBHOOK_TOKEN = os.environ.get("VIGIL_SMS_WEBHOOK_TOKEN", "")
+ALERT_TOKEN = os.environ.get("VIGIL_ALERT_TOKEN", "")
+OBSERVER_LOOKUP_KEY = os.environ.get("VIGIL_OBSERVER_LOOKUP_KEY", "")
+NEWS_ADMIN_TOKEN = os.environ.get("VIGIL_NEWS_ADMIN_TOKEN", "")
+RATE_LIMIT_WINDOW_SECONDS = 60
+SOS_PUBLIC_LIMIT_PER_WINDOW = 3
+PHONE_PATTERN = re.compile(r"^\+[1-9][0-9]{6,14}$")
+MAX_SENDER_LENGTH = 24
+FRAGMENT_TTL_HOURS = 48
+MAX_PENDING_MESSAGES_PER_SENDER = 50
+MAX_PENDING_MESSAGES_GLOBAL = 1000
+PARTY_CODES = ("APC", "LP", "PDP", "NDC", "ADC", "APM", "PRP", "SDP", "OTH")
+
+
+class SmsWebhookBody(BaseModel):
+    sender: str = Field(min_length=8, max_length=MAX_SENDER_LENGTH)
+    message: str = Field(min_length=1, max_length=160)
+
+
+class SosAlertBody(BaseModel):
+    alert_id: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9._-]+$")
+    observer_id: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9._-]+$")
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    severity: int = Field(ge=1, le=5)
+    captured_at_ms: int = Field(ge=0)
+    threat_type: Literal[
+        "kidnapping_abduction", "bandit_armed_gang", "highway_ambush_roadblock",
+        "ballot_snatching", "voter_intimidation", "violent_attack", "vote_buying",
+        "armed_gang", "intimidation", "roadblock",
+    ] = "intimidation"
+    pu_code: str = Field(default="GENERAL-GPS", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+
+
+class ResultSubmission(BaseModel):
+    submission_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    election_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    polling_unit_code: str = Field(min_length=1, max_length=64)
+    observer_id: str = Field(min_length=1, max_length=64)
+    accredited_voters: int = Field(ge=0, le=10_000_000)
+    valid_votes: int = Field(ge=0, le=10_000_000)
+    rejected_votes: int = Field(ge=0, le=10_000_000)
+    tallies: dict[str, int]
+    photo_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    captured_at: str
+    record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class NewsPostSubmission(BaseModel):
+    creator_id: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    post_type: Literal["text", "image", "video"]
+    title: str = Field(min_length=1, max_length=160)
+    content: str = Field(min_length=1, max_length=10_000)
+    source_url: str | None = Field(default=None, max_length=2048)
+    source_sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
+    media_url: str | None = Field(default=None, max_length=2048)
+
+
+class NewsMetricSubmission(BaseModel):
+    event_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    event_type: Literal["impression", "click", "watch_time"]
+    watch_seconds: int = Field(default=0, ge=0, le=30)
+
+
+class NewsVoteSubmission(BaseModel):
+    vote_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    vote_type: Literal["supports_source", "disputes_claim", "needs_review"]
+
+
+NEWS_ESTIMATOR_RATES = {
+    "impression_usd": Decimal("0.0015"),
+    "click_usd": Decimal("0.02"),
+    "watch_second_usd": Decimal("0.00005"),
+}
+NEWS_CREATOR_SHARE = Decimal("0.25")
+
+
+def _token_observer(authorization: str | None) -> tuple[str, str] | None:
+    if not authorization:
+        return None
+    scheme, separator, token = authorization.partition(" ")
+    if not separator or scheme.lower() != "bearer" or not token or len(token) > 512:
+        raise HTTPException(status_code=401, detail="Invalid bearer session token")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with connect_database(DATABASE_PATH) as connection:
+        observer = connection.execute(
+            """SELECT id, trust_status FROM observers
+               WHERE session_token_hash = ? AND active = 1""",
+            (token_hash,),
+        ).fetchone()
+    if not observer:
+        raise HTTPException(status_code=401, detail="Unknown or inactive observer token")
+    return observer["id"], observer["trust_status"]
+
+
+def _public_observer(connection, claimed_id: str | None = None) -> str:
+    observer_id = (
+        f"public-{hashlib.sha256(claimed_id.encode('utf-8')).hexdigest()[:24]}"
+        if claimed_id
+        else "UNVERIFIED_PUBLIC"
+    )
+    connection.execute(
+        """INSERT INTO observers (id, active, trust_status)
+           VALUES (?, 1, 'UNVERIFIED_PUBLIC')
+           ON CONFLICT(id) DO NOTHING""",
+        (observer_id,),
+    )
+    return observer_id
+
+
+def _record_hash_payload(submission: ResultSubmission, registered_voters: int) -> dict[str, object]:
+    return {
+        "submission_id": submission.submission_id,
+        "election_id": submission.election_id,
+        "polling_unit_code": submission.polling_unit_code,
+        "observer_id": submission.observer_id,
+        "registered_voters": registered_voters,
+        "accredited_voters": submission.accredited_voters,
+        "valid_votes": submission.valid_votes,
+        "rejected_votes": submission.rejected_votes,
+        "tallies": dict(sorted(submission.tallies.items())),
+        "photo_sha256": submission.photo_sha256,
+        "latitude": submission.latitude,
+        "longitude": submission.longitude,
+        "captured_at": submission.captured_at,
+    }
+
+
+def _validate_news_url(value: str | None, field: str, required: bool = False) -> str | None:
+    if value is None:
+        if required:
+            raise HTTPException(status_code=422, detail=f"{field} is required")
+        return None
+    try:
+        parsed = urlsplit(value.strip())
+        hostname = parsed.hostname
+        valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"{field} is not a valid URL") from exc
+    if (
+        parsed.scheme != "https"
+        or not hostname
+        or not valid_port
+        or parsed.username is not None
+        or parsed.password is not None
+        or any(ord(char) < 32 for char in value)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=f"{field} must be a public HTTPS URL without embedded credentials",
+        )
+    return value.strip()
+
+
+def _news_post_view(connection: sqlite3.Connection, post_id: str) -> dict[str, object] | None:
+    post = connection.execute(
+        """SELECT id, creator_id, post_type, title, content, source_url,
+                  source_domain, source_sha256, media_url, content_sha256,
+                  domain_reputation, claim_status, created_at
+           FROM news_posts WHERE id = ?""",
+        (post_id,),
+    ).fetchone()
+    if not post:
+        return None
+    metrics = connection.execute(
+        """SELECT
+              SUM(CASE WHEN event_type = 'impression' THEN 1 ELSE 0 END) AS impressions,
+              SUM(CASE WHEN event_type = 'click' THEN 1 ELSE 0 END) AS clicks,
+              SUM(CASE WHEN event_type = 'watch_time' THEN watch_seconds ELSE 0 END) AS watch_seconds
+           FROM news_metrics WHERE post_id = ?""",
+        (post_id,),
+    ).fetchone()
+    votes = connection.execute(
+        """SELECT vote_type, COUNT(*) AS vote_count
+           FROM news_community_votes WHERE post_id = ? GROUP BY vote_type""",
+        (post_id,),
+    ).fetchall()
+    return {
+        **dict(post),
+        "metrics": {
+            "impressions": int(metrics["impressions"] or 0),
+            "clicks": int(metrics["clicks"] or 0),
+            "watch_seconds": int(metrics["watch_seconds"] or 0),
+        },
+        "reward_points": _news_reward_points({
+            "impressions": int(metrics["impressions"] or 0),
+            "clicks": int(metrics["clicks"] or 0),
+            "watch_seconds": int(metrics["watch_seconds"] or 0),
+        }),
+        "community_votes": {
+            "supports_source": 0,
+            "disputes_claim": 0,
+            "needs_review": 0,
+            **{row["vote_type"]: int(row["vote_count"]) for row in votes},
+        },
+    }
+
+
+def _allow_public_sos(connection, client_key: str) -> bool:
+    return _allow_rate(
+        connection, "public_sos", client_key, SOS_PUBLIC_LIMIT_PER_WINDOW
+    )
+
+
+def _allow_rate(connection, scope: str, client_key: str, limit: int) -> bool:
+    now = int(datetime.now(timezone.utc).timestamp())
+    window_start = now - (now % RATE_LIMIT_WINDOW_SECONDS)
+    connection.execute(
+        "DELETE FROM api_rate_limits WHERE window_start < ?",
+        (window_start - RATE_LIMIT_WINDOW_SECONDS * 2,),
+    )
+    row = connection.execute(
+        """SELECT request_count FROM api_rate_limits
+           WHERE scope = ? AND client_key = ? AND window_start = ?""",
+        (scope, client_key, window_start),
+    ).fetchone()
+    if row and row["request_count"] >= limit:
+        return False
+    connection.execute(
+        """INSERT INTO api_rate_limits (scope, client_key, window_start, request_count)
+           VALUES (?, ?, ?, 1)
+           ON CONFLICT(scope, client_key, window_start)
+           DO UPDATE SET request_count = request_count + 1""",
+        (scope, client_key, window_start),
+    )
+    return True
+
+
+def normalize_phone(value: str) -> str:
+    # Gateways commonly add spaces or punctuation; preserve leading + only.
+    normalized = re.sub(r"[ ()-]", "", value)
+    if not PHONE_PATTERN.fullmatch(normalized):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="sender must be an E.164 phone number",
+        )
+    return normalized
+
+
+def sender_digest(sender: str) -> str:
+    if not OBSERVER_LOOKUP_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Observer lookup key is not configured",
+        )
+    return hmac.new(
+        OBSERVER_LOOKUP_KEY.encode("utf-8"),
+        normalize_phone(sender).encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def require_token(configured_token: str, supplied: str | None, label: str) -> None:
+    if not configured_token:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"{label} authentication is not configured",
+        )
+    if supplied is None or not hmac.compare_digest(configured_token, supplied):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid {label} credential",
+        )
+
+
+def _store_fragment(frame_text: str, sender_hash: str) -> list[str] | None:
+    frame = parse_frame(frame_text)
+    now = datetime.now(timezone.utc)
+    expiry = (now - timedelta(hours=FRAGMENT_TTL_HOURS)).isoformat()
+    with connect_database(DATABASE_PATH) as connection:
+        connection.execute("DELETE FROM sms_fragments WHERE received_at < ?", (expiry,))
+        existing = connection.execute(
+            """SELECT chunk, total_parts, packet_type FROM sms_fragments
+               WHERE message_id = ? AND sender_lookup_hmac = ? AND part_number = ?""",
+            (frame.message_id, sender_hash, frame.part_number),
+        ).fetchone()
+        if not existing:
+            sender_pending = connection.execute(
+                """SELECT COUNT(DISTINCT message_id) FROM sms_fragments
+                       WHERE sender_lookup_hmac = ?""",
+                (sender_hash,),
+            ).fetchone()[0]
+            global_pending = connection.execute(
+                "SELECT COUNT(DISTINCT message_id || sender_lookup_hmac) FROM sms_fragments"
+            ).fetchone()[0]
+            if sender_pending >= MAX_PENDING_MESSAGES_PER_SENDER:
+                raise ProtocolError("Too many pending multipart messages for sender")
+            if global_pending >= MAX_PENDING_MESSAGES_GLOBAL:
+                raise ProtocolError("SMS reassembly capacity is temporarily full")
+        if existing and (
+            existing["chunk"] != frame.chunk
+            or existing["total_parts"] != frame.total_parts
+            or existing["packet_type"] != frame.packet_type
+        ):
+            connection.execute(
+                "DELETE FROM sms_fragments WHERE message_id = ? AND sender_lookup_hmac = ?",
+                (frame.message_id, sender_hash),
+            )
+            record_audit(
+                connection, "sms_conflicting_duplicate_part", frame.message_id,
+                None, "Conflicting multipart SMS segment; assembly discarded",
+            )
+            connection.commit()
+            raise ProtocolError("Conflicting duplicate SMS part; assembly discarded")
+        connection.execute(
+            """INSERT INTO sms_fragments
+               (message_id, sender_lookup_hmac, part_number, total_parts, packet_type, chunk, received_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(message_id, sender_lookup_hmac, part_number) DO NOTHING""",
+            (
+                frame.message_id, sender_hash, frame.part_number, frame.total_parts,
+                frame.packet_type, frame.chunk, now.isoformat(),
+            ),
+        )
+        rows = connection.execute(
+            """SELECT part_number, total_parts, packet_type, chunk FROM sms_fragments
+               WHERE message_id = ? AND sender_lookup_hmac = ?
+               ORDER BY part_number""",
+            (frame.message_id, sender_hash),
+        ).fetchall()
+        if len(rows) < frame.total_parts:
+            return None
+        if len(rows) != frame.total_parts:
+            raise ProtocolError("SMS assembly contains an invalid number of parts")
+        frames = [
+            f"{row['packet_type']}|{frame.message_id}|{row['part_number']:02d}/"
+            f"{row['total_parts']:02d}|"
+            f"{_frame_crc(row['chunk'])}|{row['chunk']}"
+            for row in rows
+        ]
+        return frames
+
+
+def _frame_crc(chunk: str) -> str:
+    try:
+        from .sms_protocol import crc16_ccitt_false
+    except ImportError:
+        from sms_protocol import crc16_ccitt_false
+    return f"{crc16_ccitt_false(chunk.encode('ascii')):04X}"
+
+
+def _delete_fragments(message_id: str, sender_hash: str) -> None:
+    with connect_database(DATABASE_PATH) as connection:
+        connection.execute(
+            "DELETE FROM sms_fragments WHERE message_id = ? AND sender_lookup_hmac = ?",
+            (message_id, sender_hash),
+        )
+
+
+def _process_decoded_packet(
+    packet: ResultPacket | SosPacket, sender_hash: str, raw_payload: bytes
+) -> dict[str, object]:
+    payload_hash = sha256_hex(raw_payload)
+    if isinstance(packet, ResultPacket):
+        return record_result(str(DATABASE_PATH), packet, sender_hash, payload_hash)
+    return record_sos(str(DATABASE_PATH), packet, sender_hash, payload_hash)
+
+
+router = APIRouter(prefix=API_PREFIX)
+
+
+@router.get("/geography")
+async def geography(
+    state_code: str | None = Query(default=None, max_length=32),
+    lga_code: str | None = Query(default=None, max_length=64),
+    ward_code: str | None = Query(default=None, max_length=64),
+) -> dict[str, object]:
+    with connect_database(DATABASE_PATH) as connection:
+        states = connection.execute(
+            "SELECT code, name, is_demo FROM states ORDER BY name"
+        ).fetchall()
+        lgas = []
+        wards = []
+        polling_units = []
+        if state_code:
+            lgas = connection.execute(
+                """SELECT code, name, is_demo FROM lgas
+                   WHERE state_code = ? ORDER BY name""",
+                (state_code,),
+            ).fetchall()
+        if lga_code:
+            wards = connection.execute(
+                """SELECT code, name, is_demo FROM wards
+                   WHERE lga_code = ? ORDER BY name""",
+                (lga_code,),
+            ).fetchall()
+        if ward_code:
+            polling_units = connection.execute(
+                """SELECT code, name, registered_voters, is_demo
+                   FROM polling_units WHERE ward_code = ? ORDER BY name""",
+                (ward_code,),
+            ).fetchall()
+        return {
+            "dataset_notice": "Sample rows marked DEMO ONLY are fictional and not operational geography.",
+            "states": [dict(row) for row in states],
+            "lgas": [dict(row) for row in lgas],
+            "wards": [dict(row) for row in wards],
+            "polling_units": [dict(row) for row in polling_units],
+        }
+
+
+@router.post("/results")
+async def submit_result(
+    submission: ResultSubmission,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, object]:
+    authenticated_observer = _token_observer(authorization)
+    if not authenticated_observer:
+        client_key = request.client.host if request.client else "unknown-client"
+        with connect_database(DATABASE_PATH) as connection:
+            if not _allow_rate(
+                connection, "public_result", client_key, limit=20
+            ):
+                raise HTTPException(status_code=429, detail="Public result intake rate limit exceeded")
+    if authenticated_observer and submission.observer_id != authenticated_observer[0]:
+        raise HTTPException(status_code=403, detail="Submission observer does not match session token")
+    if (submission.latitude is None) != (submission.longitude is None):
+        raise HTTPException(status_code=422, detail="Latitude and longitude must both be present or both omitted")
+    if not submission.tallies or len(submission.tallies) > 64:
+        raise HTTPException(status_code=422, detail="Provide between 1 and 64 party tally values")
+    for party, value in submission.tallies.items():
+        if party not in PARTY_CODES or not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise HTTPException(status_code=422, detail="Party tally keys or values are invalid")
+
+    with connect_database(DATABASE_PATH) as connection:
+        polling_unit = connection.execute(
+            """SELECT registered_voters, is_demo FROM polling_units
+               WHERE code = ?""",
+            (submission.polling_unit_code,),
+        ).fetchone()
+        if not polling_unit:
+            raise HTTPException(status_code=422, detail="Unknown polling unit; refresh the geography dataset")
+        canonical = json.dumps(
+            _record_hash_payload(submission, polling_unit["registered_voters"]),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        expected_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(expected_hash, submission.record_sha256):
+            raise HTTPException(status_code=400, detail="Record SHA-256 does not match submitted fields")
+
+        observer_id = (
+            authenticated_observer[0]
+            if authenticated_observer
+            else _public_observer(connection, submission.observer_id)
+        )
+        violations = []
+        if submission.accredited_voters > polling_unit["registered_voters"]:
+            violations.append("accredited_voters_exceeds_registered_voters")
+        if submission.valid_votes + submission.rejected_votes > submission.accredited_voters:
+            violations.append("valid_plus_rejected_exceeds_accredited")
+        if sum(submission.tallies.values()) != submission.valid_votes:
+            violations.append("party_tallies_do_not_equal_valid_votes")
+        if violations:
+            alert_id = secrets.token_hex(16)
+            create_security_alert(
+                connection,
+                kind="collation_mismatch" if "party_tallies_do_not_equal_valid_votes" in violations else "overvote",
+                severity="warning" if "party_tallies_do_not_equal_valid_votes" in violations else "high",
+                source_observer_id=observer_id,
+                polling_unit_code=submission.polling_unit_code,
+                description=";".join(violations),
+                alert_id=alert_id,
+            )
+            record_audit(
+                connection, "web_result_flagged", submission.submission_id,
+                expected_hash, json.dumps({"violations": violations}, sort_keys=True),
+            )
+            return {
+                "status": "flagged",
+                "trust_status": "UNVERIFIED_PUBLIC" if not authenticated_observer else authenticated_observer[1],
+                "submission_id": submission.submission_id,
+                "alert_id": alert_id,
+                "violations": violations,
+            }
+
+        duplicate = connection.execute(
+            "SELECT payload_sha256 FROM pu_results WHERE id = ?",
+            (submission.submission_id,),
+        ).fetchone()
+        if duplicate:
+            if duplicate["payload_sha256"] == expected_hash:
+                return {
+                    "status": "duplicate",
+                    "submission_id": submission.submission_id,
+                    "trust_status": "UNVERIFIED_PUBLIC" if not authenticated_observer else authenticated_observer[1],
+                }
+            raise HTTPException(status_code=409, detail="Submission ID already exists with different content")
+
+        tally_lines_json = json.dumps(
+            submission.tallies, sort_keys=True, separators=(",", ":")
+        )
+        independent_reports = connection.execute(
+            """SELECT observer_id, registered_voters, accredited_voters,
+                      valid_votes, rejected_votes, tally_lines_json
+               FROM pu_results
+               WHERE election_id = ? AND polling_unit_code = ?""",
+            (submission.election_id, submission.polling_unit_code),
+        ).fetchall()
+        disputed = any(
+            row["observer_id"] != observer_id
+            and (
+                row["registered_voters"] != polling_unit["registered_voters"]
+                or row["accredited_voters"] != submission.accredited_voters
+                or row["valid_votes"] != submission.valid_votes
+                or row["rejected_votes"] != submission.rejected_votes
+                or row["tally_lines_json"] != tally_lines_json
+            )
+            for row in independent_reports
+        )
+        review_status = "disputed" if disputed else "received_unverified"
+        connection.execute(
+            """INSERT INTO pu_results
+               (id, election_id, polling_unit_code, observer_id, registered_voters,
+                accredited_voters, valid_votes, rejected_votes, tally_lines_json,
+                payload_sha256, review_status, received_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                submission.submission_id, submission.election_id,
+                submission.polling_unit_code, observer_id,
+                polling_unit["registered_voters"], submission.accredited_voters,
+                submission.valid_votes, submission.rejected_votes,
+                tally_lines_json,
+                expected_hash, review_status, datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        trust_status = (
+            "UNVERIFIED_PUBLIC"
+            if not authenticated_observer
+            else authenticated_observer[1]
+        )
+        if disputed:
+            create_security_alert(
+                connection,
+                kind="collation_mismatch",
+                severity="warning",
+                source_observer_id=observer_id,
+                polling_unit_code=submission.polling_unit_code,
+                description="Independent observer reports for this polling unit disagree",
+            )
+        record_audit(
+            connection,
+            "web_result_disputed" if disputed else "web_result_received_unverified",
+            submission.submission_id,
+            expected_hash,
+            f"trust_status={trust_status}; demo_geography={bool(polling_unit['is_demo'])}",
+        )
+        connection.execute(
+            """INSERT INTO offline_outbox (entity_type, entity_id, payload_json, created_at)
+               VALUES ('pu_result', ?, ?, ?)
+               ON CONFLICT(entity_type, entity_id) DO NOTHING""",
+            (
+                submission.submission_id,
+                json.dumps({
+                    "record_sha256": expected_hash,
+                    "trust_status": trust_status,
+                    "review_status": review_status,
+                }),
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        return {
+            "status": review_status,
+            "trust_status": trust_status,
+            "submission_id": submission.submission_id,
+            "record_sha256": expected_hash,
+            "demo_geography": bool(polling_unit["is_demo"]),
+        }
+
+
+@router.get("/dashboard")
+async def dashboard(
+    election_id: str = Query(default="DEMO-ELECTION", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$"),
+) -> dict[str, object]:
+    with connect_database(DATABASE_PATH) as connection:
+        totals = connection.execute(
+            """SELECT COUNT(*) AS submission_count,
+                      COALESCE(SUM(accredited_voters), 0) AS accredited_voters,
+                      COALESCE(SUM(valid_votes), 0) AS valid_votes,
+                      COALESCE(SUM(rejected_votes), 0) AS rejected_votes,
+                      COUNT(DISTINCT polling_unit_code) AS polling_units_reporting
+               FROM pu_results WHERE election_id = ?""",
+            (election_id,),
+        ).fetchone()
+        tally_rows = connection.execute(
+            """SELECT tally_lines_json FROM pu_results
+               WHERE election_id = ? ORDER BY received_at DESC LIMIT 10000""",
+            (election_id,),
+        ).fetchall()
+        party_totals: dict[str, int] = {party: 0 for party in PARTY_CODES}
+        for row in tally_rows:
+            for party, count in json.loads(row["tally_lines_json"]).items():
+                party_totals[party] = party_totals.get(party, 0) + int(count)
+        alerts = connection.execute(
+            """SELECT id, kind, severity, description, created_at, status, auth_status,
+                      polling_unit_code, latitude, longitude
+               FROM security_alerts WHERE status != 'closed'
+               ORDER BY created_at DESC LIMIT 100"""
+        ).fetchall()
+        active_threat_alerts = []
+        for row in alerts:
+            if row["kind"] != "sos":
+                continue
+            alert = dict(row)
+            alert_description = row["description"]
+            if alert_description.startswith("Observer SOS received ("):
+                threat_type = alert_description[len("Observer SOS received ("):].split(",", 1)[0]
+            else:
+                threat_type = alert_description.split(";", 1)[0]
+            alert["threat_type"] = threat_type
+            recipient_stats = connection.execute(
+                """SELECT COUNT(*) AS recipient_count,
+                          MIN(distance_km) AS min_distance_km,
+                          MAX(distance_km) AS max_distance_km
+                   FROM security_alert_recipients WHERE alert_id = ?""",
+                (row["id"],),
+            ).fetchone()
+            alert["recipient_count"] = int(recipient_stats["recipient_count"] or 0)
+            alert["distance_band_km"] = (
+                [round(recipient_stats["min_distance_km"], 1), round(recipient_stats["max_distance_km"], 1)]
+                if recipient_stats["recipient_count"]
+                else None
+            )
+            # Dashboard locations are approximate; exact coordinates stay out of public API responses.
+            alert["latitude"] = round(row["latitude"], 3) if row["latitude"] is not None else None
+            alert["longitude"] = round(row["longitude"], 3) if row["longitude"] is not None else None
+            active_threat_alerts.append(alert)
+        return {
+            "election_id": election_id,
+            "dataset_notice": "Observed totals may include unverified or disputed submissions and are not official results.",
+            "totals": dict(totals),
+            "party_totals": party_totals,
+            "flagged_anomalies": [
+                {
+                    key: value
+                    for key, value in dict(row).items()
+                    if key not in {"latitude", "longitude"}
+                }
+                for row in alerts
+                if row["kind"] in {"overvote", "collation_mismatch", "protocol_error"}
+            ],
+            "active_threat_alerts": active_threat_alerts,
+        }
+
+
+@router.post("/webhooks/sms")
+async def incoming_sms(
+    body: SmsWebhookBody,
+    x_vigil_gateway_token: str | None = Header(default=None),
+) -> dict[str, object]:
+    require_token(WEBHOOK_TOKEN, x_vigil_gateway_token, "SMS gateway")
+    sender_hash = sender_digest(body.sender)
+    try:
+        frame = parse_frame(body.message)
+        frames = _store_fragment(body.message, sender_hash)
+        if frames is None:
+            return {
+                "status": "partial",
+                "message_id": frame.message_id,
+                "received_part": frame.part_number,
+                "total_parts": frame.total_parts,
+            }
+        packet = decode_frames(frames)
+        raw_payload = packet.raw.encode("ascii")
+        result = _process_decoded_packet(packet, sender_hash, raw_payload)
+        _delete_fragments(frame.message_id, sender_hash)
+        return result
+    except ProtocolError as exc:
+        with connect_database(DATABASE_PATH) as connection:
+            record_audit(
+                connection, "sms_protocol_rejected", None, None,
+                f"Protocol rejection: {exc}",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/security/sos-alert")
+async def sos_alert(
+    body: SosAlertBody,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, object]:
+    if (body.latitude is None) != (body.longitude is None):
+        raise HTTPException(status_code=422, detail="Latitude and longitude must both be present or both omitted")
+    authenticated_observer = _token_observer(authorization)
+    client_key = request.client.host if request.client else "unknown-client"
+    if not authenticated_observer:
+        with connect_database(DATABASE_PATH) as connection:
+            if not _allow_public_sos(connection, client_key):
+                raise HTTPException(status_code=429, detail="Public SOS rate limit exceeded")
+    packet = SosPacket(
+        body.alert_id,
+        body.observer_id,
+        body.latitude,
+        body.longitude,
+        body.threat_type,
+        ("low", "medium", "high", "high", "critical")[body.severity - 1],
+        body.captured_at_ms,
+        "",
+    )
+    lat_e6 = round(body.latitude * 1_000_000) if body.latitude is not None else -90_000_001
+    lon_e6 = round(body.longitude * 1_000_000) if body.longitude is not None else -180_000_001
+    raw = (
+        f"S|2|{body.alert_id}|{body.observer_id}|"
+        f"{lat_e6}|{lon_e6}|{body.threat_type}|"
+        f"{body.severity}|{body.captured_at_ms}"
+    )
+    payload_hash = sha256_hex(raw)
+    with connect_database(DATABASE_PATH) as connection:
+        if authenticated_observer and body.observer_id != authenticated_observer[0]:
+            raise HTTPException(status_code=403, detail="SOS observer does not match session token")
+        observer_id = authenticated_observer[0] if authenticated_observer else _public_observer(connection)
+        auth_status = "TOKEN_AUTHENTICATED" if authenticated_observer else "UNVERIFIED_PUBLIC"
+        severity_name = {
+            "low": "info",
+            "medium": "warning",
+            "high": "high",
+            "critical": "critical",
+        }[packet.severity]
+        if authenticated_observer and body.latitude is not None and body.longitude is not None:
+            result = queue_sos_warning(connection, packet, body.pu_code)
+            connection.execute(
+                """UPDATE security_alerts
+                   SET auth_status = ?, description = ?
+                   WHERE id = ?""",
+                (
+                    auth_status,
+                    f"{body.threat_type}; severity={body.severity}; context={body.pu_code}; source={auth_status}",
+                    body.alert_id,
+                ),
+            )
+        else:
+            if authenticated_observer:
+                try:
+                    connection.execute(
+                        """INSERT INTO security_alerts
+                           (id, kind, severity, source_observer_id, description,
+                            created_at, auth_status)
+                           VALUES (?, 'sos', ?, ?, ?, ?, ?)""",
+                        (
+                            body.alert_id, packet.severity, observer_id,
+                            f"{body.threat_type}; severity={body.severity}; context={body.pu_code}; location not shared",
+                            datetime.now(timezone.utc).isoformat(), auth_status,
+                        ),
+                    )
+                except sqlite3.IntegrityError as exc:
+                    if "UNIQUE constraint failed" in str(exc):
+                        return {"status": "duplicate", "alert_id": body.alert_id, "auth_status": auth_status}
+                    raise
+            try:
+                if not authenticated_observer:
+                    connection.execute(
+                    """INSERT INTO security_alerts
+                       (id, kind, severity, source_observer_id, description, latitude,
+                        longitude, created_at, auth_status)
+                       VALUES (?, 'sos', ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        body.alert_id, severity_name, observer_id,
+                        f"{body.threat_type}; severity={body.severity}; context={body.pu_code}; source={auth_status}",
+                        body.latitude, body.longitude,
+                        datetime.now(timezone.utc).isoformat(), auth_status,
+                    ),
+                    )
+            except sqlite3.IntegrityError as exc:
+                if "UNIQUE constraint failed" in str(exc):
+                    return {"status": "duplicate", "alert_id": body.alert_id, "auth_status": auth_status}
+                raise
+            result = {"recipient_count": 0}
+        record_audit(
+            connection, "sos_api_received", body.alert_id, payload_hash,
+            f"auth_status={auth_status}; threat_type={body.threat_type}",
+        )
+        return {
+            "status": "queued_for_review",
+            "auth_status": auth_status,
+            "alert_id": body.alert_id,
+            "pu_code": body.pu_code,
+            "recipient_count": result["recipient_count"],
+            "dispatch_status": "not_configured",
+        }
+
+
+news_router = APIRouter(prefix=f"{API_PREFIX}/news")
+
+
+@news_router.get("/posts")
+async def list_news_posts(
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10_000),
+) -> dict[str, object]:
+    with connect_database(DATABASE_PATH) as connection:
+        rows = connection.execute(
+            """SELECT id FROM news_posts
+               ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?""",
+            (limit, offset),
+        ).fetchall()
+        return {
+            "posts": [
+                _news_post_view(connection, row["id"])
+                for row in rows
+            ],
+            "limit": limit,
+            "offset": offset,
+            "claim_notice": "Source links, hashes, and community votes support review but do not prove a claim true.",
+        }
+
+
+@news_router.post("/posts", status_code=201)
+async def create_news_post(
+    submission: NewsPostSubmission,
+    request: Request,
+) -> dict[str, object]:
+    client_key = request.client.host if request.client else "unknown-client"
+    with connect_database(DATABASE_PATH) as connection:
+        if not _allow_rate(connection, "news_posts", client_key, limit=10):
+            raise HTTPException(status_code=429, detail="News posting rate limit exceeded")
+    title = submission.title.strip()
+    content = submission.content.strip()
+    if not title or not content:
+        raise HTTPException(status_code=422, detail="Post title and content cannot be blank")
+    source_url = _validate_news_url(submission.source_url, "source_url")
+    media_url = _validate_news_url(
+        submission.media_url,
+        "media_url",
+        required=submission.post_type in {"image", "video"},
+    )
+    source_sha256 = (
+        submission.source_sha256.lower()
+        if submission.source_sha256
+        else None
+    )
+    if not source_url and not source_sha256:
+        raise HTTPException(
+            status_code=422,
+            detail="Provide a primary source HTTPS URL or a 64-character SHA-256 source hash",
+        )
+    source_domain = urlsplit(source_url).hostname.lower() if source_url else None
+    canonical = json.dumps(
+        {
+            "creator_id": submission.creator_id,
+            "post_type": submission.post_type,
+            "title": title,
+            "content": content,
+            "source_url": source_url,
+            "source_domain": source_domain,
+            "source_sha256": source_sha256,
+            "media_url": media_url,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    content_sha256 = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    post_id = secrets.token_hex(16)
+    with connect_database(DATABASE_PATH) as connection:
+        connection.execute(
+            """INSERT INTO news_posts
+               (id, creator_id, post_type, title, content, source_url, source_domain,
+                source_sha256, media_url, content_sha256, domain_reputation,
+                claim_status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNRATED', 'UNVERIFIED', ?)""",
+            (
+                post_id,
+                submission.creator_id,
+                submission.post_type,
+                title,
+                content,
+                source_url,
+                source_domain,
+                source_sha256,
+                media_url,
+                content_sha256,
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        post = _news_post_view(connection, post_id)
+        if post is None:
+            raise RuntimeError("News post was not available after insertion")
+        return post
+
+
+@news_router.post("/posts/{post_id}/metrics")
+async def record_news_metric(
+    post_id: str,
+    metric: NewsMetricSubmission,
+    request: Request,
+) -> dict[str, object]:
+    if metric.event_type == "watch_time" and metric.watch_seconds < 1:
+        raise HTTPException(status_code=422, detail="watch_time events require 1 to 30 seconds")
+    if metric.event_type != "watch_time" and metric.watch_seconds != 0:
+        raise HTTPException(status_code=422, detail="Only watch_time events may include seconds")
+    client_key = request.client.host if request.client else "unknown-client"
+    with connect_database(DATABASE_PATH) as connection:
+        if not _allow_rate(connection, "news_metrics", client_key, limit=120):
+            raise HTTPException(status_code=429, detail="News metrics rate limit exceeded")
+        if not connection.execute(
+            "SELECT 1 FROM news_posts WHERE id = ?", (post_id,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="News post not found")
+        existing = connection.execute(
+            "SELECT post_id, event_type, watch_seconds FROM news_metrics WHERE event_id = ?",
+            (metric.event_id,),
+        ).fetchone()
+        if existing:
+            if (
+                existing["post_id"] == post_id
+                and existing["event_type"] == metric.event_type
+                and existing["watch_seconds"] == metric.watch_seconds
+            ):
+                return {"status": "duplicate", "event_id": metric.event_id}
+            raise HTTPException(status_code=409, detail="Metrics event ID was already used")
+        connection.execute(
+            """INSERT INTO news_metrics
+               (event_id, post_id, event_type, watch_seconds, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (
+                metric.event_id,
+                post_id,
+                metric.event_type,
+                metric.watch_seconds,
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        return {"status": "recorded_demo_metric", "event_id": metric.event_id}
+
+
+@news_router.post("/posts/{post_id}/votes")
+async def record_news_vote(
+    post_id: str,
+    vote: NewsVoteSubmission,
+    request: Request,
+) -> dict[str, object]:
+    client_key = request.client.host if request.client else "unknown-client"
+    with connect_database(DATABASE_PATH) as connection:
+        if not _allow_rate(connection, "news_votes", client_key, limit=20):
+            raise HTTPException(status_code=429, detail="Community fact-check vote rate limit exceeded")
+        if not connection.execute(
+            "SELECT 1 FROM news_posts WHERE id = ?", (post_id,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="News post not found")
+        existing = connection.execute(
+            "SELECT post_id, vote_type FROM news_community_votes WHERE vote_id = ?",
+            (vote.vote_id,),
+        ).fetchone()
+        if existing:
+            if existing["post_id"] == post_id and existing["vote_type"] == vote.vote_type:
+                return {"status": "duplicate", "vote_id": vote.vote_id}
+            raise HTTPException(status_code=409, detail="Vote ID was already used")
+        connection.execute(
+            """INSERT INTO news_community_votes (vote_id, post_id, vote_type, created_at)
+               VALUES (?, ?, ?, ?)""",
+            (
+                vote.vote_id,
+                post_id,
+                vote.vote_type,
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        return {"status": "recorded_unverified_vote", "vote_id": vote.vote_id}
+
+
+@news_router.get("/earnings")
+async def news_earnings(
+    creator_id: str = Query(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9._-]+$"),
+    limit: int = Query(default=100, ge=1, le=500),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, object]:
+    require_token(NEWS_ADMIN_TOKEN, x_admin_token, "News admin")
+    with connect_database(DATABASE_PATH) as connection:
+        totals = connection.execute(
+            """SELECT
+                  SUM(CASE WHEN m.event_type = 'impression' THEN 1 ELSE 0 END) AS impressions,
+                  SUM(CASE WHEN m.event_type = 'click' THEN 1 ELSE 0 END) AS clicks,
+                  SUM(CASE WHEN m.event_type = 'watch_time' THEN m.watch_seconds ELSE 0 END) AS watch_seconds
+               FROM news_posts p
+               LEFT JOIN news_metrics m ON m.post_id = p.id
+               WHERE p.creator_id = ?""",
+            (creator_id,),
+        ).fetchone()
+        post_rows = connection.execute(
+            """SELECT id FROM news_posts WHERE creator_id = ?
+               ORDER BY created_at DESC, id DESC LIMIT ?""",
+            (creator_id, limit),
+        ).fetchall()
+        per_post: list[dict[str, object]] = []
+        for row in post_rows:
+            post = _news_post_view(connection, row["id"])
+            if post is None:
+                continue
+            gross, creator_share, platform_share = _news_revenue(post["metrics"])
+            per_post.append({
+                "post_id": post["id"],
+                "title": post["title"],
+                "metrics": post["metrics"],
+                "estimated_gross_usd": gross,
+                "estimated_creator_share_usd": creator_share,
+                "estimated_platform_share_usd": platform_share,
+            })
+        metric_totals = {
+            "impressions": int(totals["impressions"] or 0),
+            "clicks": int(totals["clicks"] or 0),
+            "watch_seconds": int(totals["watch_seconds"] or 0),
+        }
+        gross, creator_share, platform_share = _news_revenue(metric_totals)
+        return {
+            "creator_id": creator_id,
+            "metrics": metric_totals,
+            "estimated_gross_usd": gross,
+            "creator_share_percent": 25,
+            "estimated_creator_share_usd": creator_share,
+            "platform_share_percent": 75,
+            "estimated_platform_share_usd": platform_share,
+            "estimator_rates_usd": {
+                "per_1000_impressions": 1.50,
+                "per_click": 0.02,
+                "per_watch_second": 0.00005,
+            },
+            "ledger_notice": (
+                "Prototype estimate only. Events are public, unverified client metrics; "
+                "no ad network is connected and these figures are not payable earnings."
+            ),
+            "posts": per_post,
+        }
+
+
+@news_router.get("/rewards")
+async def news_rewards(
+    creator_id: str = Query(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9._-]+$"),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, object]:
+    with connect_database(DATABASE_PATH) as connection:
+        totals = connection.execute(
+            """SELECT
+                  SUM(CASE WHEN m.event_type = 'impression' THEN 1 ELSE 0 END) AS impressions,
+                  SUM(CASE WHEN m.event_type = 'click' THEN 1 ELSE 0 END) AS clicks,
+                  SUM(CASE WHEN m.event_type = 'watch_time' THEN m.watch_seconds ELSE 0 END) AS watch_seconds
+               FROM news_posts p
+               LEFT JOIN news_metrics m ON m.post_id = p.id
+               WHERE p.creator_id = ?""",
+            (creator_id,),
+        ).fetchone()
+        post_rows = connection.execute(
+            """SELECT id FROM news_posts WHERE creator_id = ?
+               ORDER BY created_at DESC, id DESC LIMIT ?""",
+            (creator_id, limit),
+        ).fetchall()
+        per_post: list[dict[str, object]] = []
+        for row in post_rows:
+            post = _news_post_view(connection, row["id"])
+            if post is None:
+                continue
+            per_post.append({
+                "post_id": post["id"],
+                "title": post["title"],
+                "metrics": post["metrics"],
+                "reward_points": post["reward_points"],
+            })
+        metric_totals = {
+            "impressions": int(totals["impressions"] or 0),
+            "clicks": int(totals["clicks"] or 0),
+            "watch_seconds": int(totals["watch_seconds"] or 0),
+        }
+        return {
+            "creator_id": creator_id,
+            "metrics": metric_totals,
+            "reward_points": _news_reward_points(metric_totals),
+            "notice": (
+                "Points are based on recorded, unverified engagement events. "
+                "They are a prototype indicator, not cash, redeemable value, or a guaranteed bonus."
+            ),
+            "posts": per_post,
+        }
+
+
+def _news_reward_points(metrics: dict[str, int]) -> int:
+    return metrics["impressions"] + metrics["clicks"] * 5 + metrics["watch_seconds"]
+
+
+def _news_revenue(metrics: dict[str, int]) -> tuple[float, float, float]:
+    gross = (
+        Decimal(metrics["impressions"]) * NEWS_ESTIMATOR_RATES["impression_usd"]
+        + Decimal(metrics["clicks"]) * NEWS_ESTIMATOR_RATES["click_usd"]
+        + Decimal(metrics["watch_seconds"]) * NEWS_ESTIMATOR_RATES["watch_second_usd"]
+    )
+    creator_share = gross * NEWS_CREATOR_SHARE
+    platform_share = gross - creator_share
+    quantum = Decimal("0.000001")
+    return tuple(
+        float(amount.quantize(quantum, rounding=ROUND_HALF_UP))
+        for amount in (gross, creator_share, platform_share)
+    )
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    initialize_database(DATABASE_PATH)
+    with connect_database(DATABASE_PATH) as connection:
+        seed_states(connection)
+        seed_demo_geography(connection)
+    yield
+
+
+app = FastAPI(
+    title="VIGIL Election Monitoring API",
+    description=(
+        "Offline-first report intake. CRC and SHA-256 do not authenticate a sender; "
+        "all received results remain unverified pending independent review."
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Vigil-Gateway-Token"],
+)
+app.include_router(router)
+app.include_router(news_router)
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "storage": "sqlite"}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("backend.main:app", host="127.0.0.1", port=8000, reload=False)

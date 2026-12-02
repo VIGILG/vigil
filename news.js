@@ -1,0 +1,468 @@
+"use strict";
+
+const NEWS_API_BASE = (() => {
+  const saved = localStorage.getItem("vigil.apiBaseUrl");
+  if (saved) return saved.replace(/\/+$/, "");
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) return "http://127.0.0.1:8000";
+  return location.origin;
+})();
+const NEWS_API_PREFIX = "/api/v1/news";
+const $ = (selector) => document.querySelector(selector);
+let postById = new Map();
+let activePost = null;
+let posts = [];
+
+function stableStringify(value) {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function eventId() {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+function apiUrl(path) {
+  return `${NEWS_API_BASE.replace(/\/+$/, "")}${NEWS_API_PREFIX}${path}`;
+}
+
+async function requestJson(path, options = {}) {
+  const response = await fetch(apiUrl(path), {
+    ...options,
+    headers: { ...(options.headers || {}) },
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = typeof data.detail === "string" ? data.detail : `Server returned HTTP ${response.status}`;
+    throw new Error(message);
+  }
+  return data;
+}
+
+function setApiStatus(online, message) {
+  const status = $("#api-status");
+  status.textContent = message;
+  status.classList.toggle("is-offline", !online);
+}
+
+function formatNumber(value) {
+  return Number(value || 0).toLocaleString();
+}
+
+function timeAgo(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Time not available";
+  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hr ago`;
+  return date.toLocaleDateString();
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function demoPosts() {
+  const examples = [{
+    id: "demo-audit-trail",
+    creator_id: "creator-demo",
+    post_type: "text",
+    title: "Demo: What a source audit trail can (and cannot) tell you",
+    content: "This fictional example shows a source link, a content fingerprint, and community review signals. None of those fields independently proves a claim is accurate. Check the original material and seek corroboration.",
+    source_url: "https://example.org/vigil-demo-source",
+    source_domain: "example.org",
+    source_sha256: null,
+    media_url: null,
+    domain_reputation: "UNRATED",
+    claim_status: "UNVERIFIED",
+    created_at: new Date().toISOString(),
+    metrics: { impressions: 0, clicks: 0, watch_seconds: 0 },
+    community_votes: { supports_source: 0, disputes_claim: 0, needs_review: 0 },
+    is_demo: true,
+  }];
+  for (const post of examples) {
+    post.content_sha256 = await sha256Hex(stableStringify({
+      creator_id: post.creator_id,
+      post_type: post.post_type,
+      title: post.title,
+      content: post.content,
+      source_url: post.source_url,
+      source_domain: post.source_domain,
+      source_sha256: post.source_sha256,
+      media_url: post.media_url,
+    }));
+  }
+  return examples;
+}
+
+function createSourcePreview(post) {
+  const source = element("div", "source-preview");
+  source.append(element("span", "", "Primary source"));
+  if (post.source_url) {
+    const link = element("a", "", post.source_url);
+    link.href = post.source_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.addEventListener("click", () => recordMetric(post.id, "click"));
+    source.append(link);
+    source.append(element("small", "source-status", `${post.source_domain || "Domain unavailable"} · reputation UNRATED`));
+  } else {
+    source.append(element("code", "", `SHA-256 ${post.source_sha256 || "not supplied"}`));
+    source.append(element("small", "source-status", "Domain reputation unavailable · hash is not source verification"));
+  }
+  return source;
+}
+
+function createMedia(post) {
+  if (!post.media_url) return null;
+  let url;
+  try {
+    url = new URL(post.media_url);
+  } catch {
+    return element("p", "source-status", "Media URL is invalid and was not loaded.");
+  }
+  if (url.protocol !== "https:") return element("p", "source-status", "Only HTTPS media is displayed.");
+  if (post.post_type === "image") {
+    const image = element("img", "post-media");
+    image.src = url.href;
+    image.alt = `Image attached to ${post.title}`;
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    return image;
+  }
+  if (post.post_type === "video") {
+    const video = element("video", "post-media");
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.referrerPolicy = "no-referrer";
+    const source = document.createElement("source");
+    source.src = url.href;
+    video.append(source);
+    let reportedSecond = 0;
+    video.addEventListener("timeupdate", () => {
+      if (video.paused || !Number.isFinite(video.currentTime)) return;
+      const currentSecond = Math.floor(video.currentTime);
+      if (currentSecond - reportedSecond >= 10) {
+        const seconds = Math.min(30, currentSecond - reportedSecond);
+        reportedSecond = currentSecond;
+        recordMetric(post.id, "watch_time", seconds);
+      }
+    });
+    return video;
+  }
+  return null;
+}
+
+function communityVotesText(votes = {}) {
+  return `Source supported ${formatNumber(votes.supports_source)} · Claims disputed ${formatNumber(votes.disputes_claim)} · Needs review ${formatNumber(votes.needs_review)}`;
+}
+
+function createAdSlot(locationName) {
+  const slot = element("div", "ad-slot");
+  slot.dataset.adSlot = locationName;
+  slot.setAttribute("aria-label", "Advertisement placement");
+  slot.append(
+    element("span", "", "Advertisement placement"),
+    element("strong", "", "Network not connected"),
+    element("small", "", "No ad script or tracking vendor is loaded in this prototype."),
+  );
+  return slot;
+}
+
+function createPostCard(post) {
+  const card = element("article", "post-card");
+  const byline = element("div", "post-byline");
+  const creator = element("div", "creator-name");
+  creator.append(element("span", "avatar", (post.creator_id || "?").slice(0, 1).toUpperCase()));
+  creator.append(element("span", "", post.creator_id || "Unknown creator"));
+  byline.append(creator, element("time", "post-time", timeAgo(post.created_at)));
+  card.append(byline);
+
+  const status = element("span", "unverified-pill", post.is_demo ? "DEMO · UNVERIFIED" : "UNVERIFIED CLAIM");
+  status.setAttribute("aria-label", "Claim has not been independently verified");
+  card.append(status);
+  card.append(element("h3", "", post.title));
+  card.append(element("p", "post-text", post.content));
+  const points = element(
+    "span",
+    "unverified-pill reward-points-badge",
+    `Creator Reward Points / Support Bonus · ${formatNumber(post.reward_points)}`,
+  );
+  card.append(points);
+  const media = createMedia(post);
+  if (media) card.append(media);
+  card.append(createSourcePreview(post));
+  card.append(element("p", "vote-count", communityVotesText(post.community_votes)));
+
+  const actions = element("div", "post-actions");
+  const details = element("button", "text-button", "Open audit trail");
+  details.type = "button";
+  details.addEventListener("click", () => openPostDetails(post));
+  actions.append(details);
+  [
+    ["supports_source", "Source supported"],
+    ["disputes_claim", "Claim disputed"],
+    ["needs_review", "Needs review"],
+  ].forEach(([voteType, label]) => {
+    const button = element("button", "text-button", label);
+    button.type = "button";
+    button.addEventListener("click", () => submitVote(post, voteType));
+    actions.append(button);
+  });
+  card.append(actions);
+  return card;
+}
+
+async function recordMetric(postId, eventType, watchSeconds = 0) {
+  if (postById.get(postId)?.is_demo) return;
+  try {
+    await requestJson(`/posts/${encodeURIComponent(postId)}/metrics`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event_id: eventId(),
+        event_type: eventType,
+        watch_seconds: eventType === "watch_time" ? watchSeconds : 0,
+      }),
+    });
+    if (eventType === "click" || eventType === "watch_time") await loadRewards();
+  } catch {
+    $("#feed-message").textContent = "Interaction was not recorded; reward points may not yet reflect it.";
+  }
+}
+
+function markImpression(post) {
+  if (post.is_demo) return;
+  const key = `vigil.news.impression.${post.id}`;
+  if (sessionStorage.getItem(key)) return;
+  sessionStorage.setItem(key, "recorded");
+  recordMetric(post.id, "impression");
+}
+
+function renderPosts(items) {
+  posts = items;
+  postById = new Map(items.map((post) => [post.id, post]));
+  const feed = $("#feed-list");
+  feed.replaceChildren();
+  if (!items.length) {
+    feed.append(element("div", "post-card feed-empty", "No posts yet. Share a sourced item to start the feed."));
+    return;
+  }
+  items.forEach((post, index) => {
+    feed.append(createPostCard(post));
+    markImpression(post);
+    if (index % 2 === 1 && index < items.length - 1) {
+      feed.append(createAdSlot(`feed-${index + 1}`));
+    }
+  });
+}
+
+async function loadPosts() {
+  $("#feed-message").textContent = "";
+  try {
+    const result = await requestJson("/posts?limit=50");
+    renderPosts(result.posts || []);
+    $("#feed-notice").textContent = result.claim_notice || "Posts and votes are community-submitted. Review original sources before sharing claims.";
+    setApiStatus(true, "News API connected");
+  } catch (error) {
+    renderPosts(await demoPosts());
+    $("#feed-notice").textContent = "API unavailable. The displayed example is fictional, local demo content; submissions and metrics need the backend.";
+    $("#feed-message").textContent = `Offline demo mode: ${error.message}`;
+    setApiStatus(false, "Offline · demo feed");
+  }
+}
+
+async function openPostDetails(post, recordClick = true) {
+  activePost = post;
+  if (recordClick) recordMetric(post.id, "click");
+  $("#detail-title").textContent = post.title;
+  const content = $("#detail-content");
+  content.replaceChildren(element("p", "post-text", post.content));
+  const media = createMedia(post);
+  if (media) content.append(media);
+  content.append(createSourcePreview(post));
+  $("#detail-claim-status").textContent = post.claim_status || "UNVERIFIED";
+  $("#detail-domain-reputation").textContent = post.source_domain
+    ? `${post.source_domain} · ${post.domain_reputation || "UNRATED"} — no reputation registry connected`
+    : "No source URL domain supplied · UNRATED";
+  $("#detail-votes").textContent = communityVotesText(post.community_votes);
+  $("#detail-hash").textContent = post.content_sha256 || "Not available";
+  const source = $("#detail-source");
+  source.replaceChildren();
+  if (post.source_url) {
+    const link = element("a", "", post.source_url);
+    link.href = post.source_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.addEventListener("click", () => recordMetric(post.id, "click"));
+    source.append(link);
+  } else {
+    source.textContent = post.source_sha256 ? `SHA-256 ${post.source_sha256}` : "No source supplied";
+  }
+  $("#post-detail-dialog").showModal();
+}
+
+async function submitVote(post, voteType) {
+  if (post.is_demo) {
+    $("#feed-message").textContent = "Demo example votes are disabled; connect to the API and submit a post to try community review.";
+    return;
+  }
+  try {
+    await requestJson(`/posts/${encodeURIComponent(post.id)}/votes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vote_id: eventId(), vote_type: voteType }),
+    });
+    $("#feed-message").textContent = "Vote recorded as an unverified community signal—not a fact-check verdict.";
+    await loadPosts();
+    if (activePost?.id === post.id) {
+      const refreshed = postById.get(post.id);
+      if (refreshed) openPostDetails(refreshed, false);
+    }
+  } catch (error) {
+    $("#feed-message").textContent = `Vote was not recorded: ${error.message}`;
+  }
+}
+
+async function loadRewards() {
+  const creatorId = $("#creator-id").value.trim();
+  if (!/^[A-Za-z0-9._-]{2,64}$/.test(creatorId)) {
+    $("#feed-message").textContent = "Creator ID must be 2–64 letters, numbers, dots, underscores, or hyphens.";
+    return;
+  }
+  localStorage.setItem("vigil.newsCreator", creatorId);
+  try {
+    const data = await requestJson(`/rewards?creator_id=${encodeURIComponent(creatorId)}`);
+    $("#reward-points").textContent = formatNumber(data.reward_points);
+    $("#earning-impressions").textContent = formatNumber(data.metrics.impressions);
+    $("#earning-clicks").textContent = formatNumber(data.metrics.clicks);
+    $("#earning-watch").textContent = `${formatNumber(data.metrics.watch_seconds)} sec`;
+    $("#reward-notice").textContent = data.notice;
+    const list = $("#earnings-posts");
+    list.replaceChildren();
+    for (const item of data.posts || []) {
+      const entry = element("div", "earning-post");
+      entry.append(element("strong", "", item.title));
+      entry.append(element("span", "", `Creator Reward Points / Support Bonus · ${formatNumber(item.reward_points)}`));
+      list.append(entry);
+    }
+    setApiStatus(true, "News API connected");
+  } catch (error) {
+    $("#reward-points").textContent = "—";
+    $("#earning-impressions").textContent = "—";
+    $("#earning-clicks").textContent = "—";
+    $("#earning-watch").textContent = "—";
+    $("#reward-notice").textContent = `Reward points unavailable: ${error.message}`;
+    $("#earnings-posts").replaceChildren();
+    setApiStatus(false, "Offline · points unavailable");
+  }
+}
+
+async function publishPost(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  payload.creator_id = payload.creator_id.trim();
+  payload.title = payload.title.trim();
+  payload.content = payload.content.trim();
+  payload.source_url = payload.source_url.trim() || null;
+  payload.source_sha256 = payload.source_sha256.trim() || null;
+  payload.media_url = payload.media_url.trim() || null;
+  if (!payload.source_url && !payload.source_sha256) {
+    $("#post-form-status").textContent = "Add a primary HTTPS source URL or a 64-character source SHA-256.";
+    return;
+  }
+  if (payload.post_type !== "text" && !payload.media_url) {
+    $("#post-form-status").textContent = "Image and video posts need an HTTPS media URL.";
+    return;
+  }
+  $("#publish-post").disabled = true;
+  $("#post-form-status").textContent = "Publishing as UNVERIFIED…";
+  try {
+    const post = await requestJson("/posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    $("#creator-id").value = payload.creator_id;
+    localStorage.setItem("vigil.newsCreator", payload.creator_id);
+    $("#post-form-status").textContent = `Published as ${post.claim_status}. SHA-256: ${post.content_sha256}`;
+    form.reset();
+    $("#post-creator").value = payload.creator_id;
+    $("#post-type").value = "text";
+    await loadPosts();
+    await loadRewards();
+    window.setTimeout(() => $("#composer-dialog").close(), 900);
+  } catch (error) {
+    $("#post-form-status").textContent = `Post not published: ${error.message}`;
+  } finally {
+    $("#publish-post").disabled = false;
+  }
+}
+
+function bindEvents() {
+  $("#open-composer").addEventListener("click", () => {
+    $("#post-form-status").textContent = "";
+    $("#post-creator").value = $("#creator-id").value.trim() || "creator-demo";
+    $("#composer-dialog").showModal();
+  });
+  $("#close-composer").addEventListener("click", () => $("#composer-dialog").close());
+  $("#cancel-composer").addEventListener("click", () => $("#composer-dialog").close());
+  $("#post-form").addEventListener("submit", publishPost);
+  $("#refresh-feed").addEventListener("click", loadPosts);
+  $("#load-rewards").addEventListener("click", loadRewards);
+  $("#creator-id").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      loadRewards();
+    }
+  });
+  $("#post-type").addEventListener("change", (event) => {
+    $("#post-media-url").required = event.target.value !== "text";
+  });
+  $("#close-detail").addEventListener("click", () => $("#post-detail-dialog").close());
+  $("#copy-content-hash").addEventListener("click", async () => {
+    if (!activePost?.content_sha256) return;
+    try {
+      await navigator.clipboard.writeText(activePost.content_sha256);
+      $("#copy-content-hash").textContent = "Copied";
+    } catch {
+      $("#copy-content-hash").textContent = "Copy unavailable";
+    }
+  });
+}
+
+async function init() {
+  bindEvents();
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("./sw.js").catch((error) => {
+      console.error("News offline shell could not be installed.", error);
+      $("#feed-message").textContent = "Offline shell could not be installed; news remains available while connected.";
+    });
+  }
+  const creatorId = localStorage.getItem("vigil.newsCreator");
+  if (creatorId) {
+    $("#creator-id").value = creatorId;
+    $("#post-creator").value = creatorId;
+  }
+  await Promise.all([loadPosts(), loadRewards()]);
+}
+
+init().catch((error) => {
+  $("#feed-message").textContent = `News page could not start: ${error.message}`;
+  setApiStatus(false, "Startup error");
+});
