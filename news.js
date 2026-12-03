@@ -3,7 +3,7 @@
 const NEWS_API_BASE = (() => {
   const saved = localStorage.getItem("vigil.apiBaseUrl");
   if (saved) return saved.replace(/\/+$/, "");
-  if (["localhost", "127.0.0.1"].includes(location.hostname)) return "http://127.0.0.1:8000";
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) return "https://vigil-uzoa.onrender.com";
   return location.origin;
 })();
 const NEWS_API_PREFIX = "/api/v1/news";
