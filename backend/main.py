@@ -2284,6 +2284,15 @@ async def lifespan(_: FastAPI):
     with connect_database(DATABASE_PATH) as connection:
         seed_states(connection)
         seed_demo_geography(connection)
+        full_csv = Path(__file__).resolve().parent / "data" / "nigeria_polling_units.csv"
+        if full_csv.exists():
+            real_count = int(connection.execute("SELECT COUNT(*) FROM polling_units WHERE is_demo = 0").fetchone()[0])
+            if real_count < 100000:
+                from seed_nigeria_db import import_geography_csv
+                import_geography_csv(connection, full_csv, "mykeels/inec-polling-units open civic dataset", "github-master")
+                connection.execute("DELETE FROM polling_units WHERE is_demo = 1")
+                connection.execute("DELETE FROM wards WHERE is_demo = 1")
+                connection.execute("DELETE FROM lgas WHERE is_demo = 1")
     yield
 
 
