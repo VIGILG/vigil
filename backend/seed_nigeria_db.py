@@ -175,7 +175,7 @@ def connect_database(path: str | Path = DEFAULT_DB) -> Any:
             psycopg.connect(
                 database_url,
                 connect_timeout=10,
-                row_factory=_hybrid_row,
+                row_factory=_hybrid_row, prepare_threshold=None,
             )
         )
     connection = sqlite3.connect(str(path), timeout=15, factory=ClosingConnection)
