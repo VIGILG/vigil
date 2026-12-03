@@ -1,5 +1,33 @@
-.vigil-translator-bar{background:#102a27;color:#f1f5f9;border-bottom:1px solid rgba(255,255,255,.14);padding:6px 14px;font-size:13px}
-.vigil-translator-inner{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.vigil-translator-select,.vigil-gt-box select.goog-te-combo{background:#193a36;color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:4px 8px;font-size:13px;margin:0}
-.vigil-inline-gt-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.goog-te-gadget{color:#cbd5e1!important;font-size:11px!important}.goog-te-gadget a{color:#99f6e4!important}
+﻿body { top: 0 !important; }
+.goog-te-banner-frame.skiptranslate, #goog-gt-tt, .goog-te-balloon-frame, .goog-tooltip { display: none !important; }
+.goog-text-highlight { background: transparent !important; box-shadow: none !important; }
+#vigil_gt_hidden { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.vigil-lang-switcher { display: inline-flex; align-items: center; gap: 6px; position: relative; }
+.vigil-lang-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 11px; border-radius: 999px;
+  border: 1px solid rgba(25, 58, 54, 0.28);
+  background: #ffffff; color: #102a27;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vigil-lang-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 9999;
+  width: 280px; max-height: 380px; overflow-y: auto;
+  background: #ffffff; color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.16); border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18); padding: 8px;
+}
+[dir="rtl"] .vigil-lang-menu { right: auto; left: 0; }
+.vigil-lang-menu[hidden] { display: none !important; }
+.vigil-lang-search {
+  width: 100%; box-sizing: border-box; padding: 7px 10px; margin-bottom: 6px;
+  border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;
+}
+.vigil-lang-group { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #475569; padding: 6px 8px 3px; }
+.vigil-lang-opt {
+  display: block; width: 100%; text-align: start; background: transparent; border: 0;
+  padding: 7px 10px; border-radius: 7px; font-size: 13px; color: #0f172a; cursor: pointer;
+}
+.vigil-lang-opt:hover, .vigil-lang-opt[aria-selected="true"] { background: #e6f4f1; color: #0f766e; font-weight: 600; }
+header a, header button, nav a, .button { white-space: normal; word-break: break-word; line-height: 1.25; }

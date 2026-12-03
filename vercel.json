@@ -1,0 +1,6 @@
+﻿{
+  "rewrites": [
+    { "source": "/:lang(en|fr|ar|he|es|pt|zh|hi|ru|de|ha|yo|ig|sw|am|zu|xh|af|id|ms|tr|ja|ko|it|nl|pl|uk|ur|bn|ta|te|vi|th|fa)", "destination": "/index.html" },
+    { "source": "/:lang(en|fr|ar|he|es|pt|zh|hi|ru|de|ha|yo|ig|sw|am|zu|xh|af|id|ms|tr|ja|ko|it|nl|pl|uk|ur|bn|ta|te|vi|th|fa)/:page*", "destination": "/:page*" }
+  ]
+}
