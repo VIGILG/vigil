@@ -1,4 +1,4 @@
-"""VIGIL FastAPI entry point; SQLite is the immediate local backend."""
+"""VIGIL FastAPI entry point with PostgreSQL and automatic local SQLite storage."""
 
 from __future__ import annotations
 
@@ -8,13 +8,18 @@ import json
 import os
 import re
 import secrets
-import sqlite3
+import asyncio
+import email.utils
+import threading
+import time
+import xml.etree.ElementTree as ET
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
-from typing import Literal
-from urllib.parse import urlsplit
+from typing import Any, Literal
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request as UrlRequest, build_opener
 
 from fastapi import APIRouter, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,6 +39,7 @@ try:
         initialize_database,
         seed_demo_geography,
         seed_states,
+        storage_backend,
     )
     from .sms_protocol import (
         ProtocolError,
@@ -52,8 +58,9 @@ except ImportError:
         sha256_hex,
     )
     from seed_nigeria_db import (
-        DEFAULT_DB, connect_database, initialize_database,
-        seed_demo_geography, seed_states,
+        DEFAULT_DB, connect_database,
+        initialize_database, seed_demo_geography,
+        seed_states, storage_backend,
     )
     from sms_protocol import ProtocolError, ResultPacket, SosPacket, decode_frames, parse_frame
     from threat_broadcaster import queue_sos_warning
@@ -72,6 +79,38 @@ FRAGMENT_TTL_HOURS = 48
 MAX_PENDING_MESSAGES_PER_SENDER = 50
 MAX_PENDING_MESSAGES_GLOBAL = 1000
 PARTY_CODES = ("APC", "LP", "PDP", "NDC", "ADC", "APM", "PRP", "SDP", "OTH")
+RSS_CACHE_SECONDS = 300
+RSS_MAX_BYTES = 2 * 1024 * 1024
+RSS_ITEM_LIMIT = 12
+RSS_SOURCES = (
+    {
+        "name": "BBC Africa",
+        "feed_url": "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
+        "hosts": {"feeds.bbci.co.uk", "bbc.com", "bbc.co.uk"},
+    },
+    {
+        "name": "Al Jazeera",
+        "feed_url": "https://www.aljazeera.com/xml/rss/all.xml",
+        "hosts": {"aljazeera.com", "www.aljazeera.com"},
+    },
+    {
+        "name": "Premium Times",
+        "feed_url": "https://www.premiumtimesng.com/feed",
+        "hosts": {"premiumtimesng.com", "www.premiumtimesng.com"},
+    },
+    {
+        "name": "Channels TV",
+        "feed_url": "https://www.channelstv.com/feed/",
+        "hosts": {"channelstv.com", "www.channelstv.com"},
+    },
+    {
+        "name": "Punch Nigeria",
+        "feed_url": "https://punchng.com/feed/",
+        "hosts": {"punchng.com", "www.punchng.com", "rss.punchng.com"},
+    },
+)
+_RSS_CACHE: dict[str, Any] = {"expires_at": 0.0, "payload": None}
+_RSS_CACHE_LOCK = threading.Lock()
 
 
 class SmsWebhookBody(BaseModel):
@@ -216,7 +255,7 @@ def _validate_news_url(value: str | None, field: str, required: bool = False) ->
     return value.strip()
 
 
-def _news_post_view(connection: sqlite3.Connection, post_id: str) -> dict[str, object] | None:
+def _news_post_view(connection: Any, post_id: str) -> dict[str, object] | None:
     post = connection.execute(
         """SELECT id, creator_id, post_type, title, content, source_url,
                   source_domain, source_sha256, media_url, content_sha256,
@@ -439,7 +478,7 @@ async def geography(
         if state_code:
             lgas = connection.execute(
                 """SELECT code, name, is_demo FROM lgas
-                   WHERE state_code = ? ORDER BY name""",
+                   WHERE state_code = ? AND is_demo = 0 ORDER BY name""",
                 (state_code,),
             ).fetchall()
         if lga_code:
@@ -455,7 +494,11 @@ async def geography(
                 (ward_code,),
             ).fetchall()
         return {
-            "dataset_notice": "Sample rows marked DEMO ONLY are fictional and not operational geography.",
+            "dataset_notice": (
+                "The 774 bundled LGA names come from a public reference dataset and are not an "
+                "INEC-certified boundary source. Every generated ward and polling unit is synthetic "
+                "DEMO ONLY data and must not be used for operational reporting."
+            ),
             "states": [dict(row) for row in states],
             "lgas": [dict(row) for row in lgas],
             "wards": [dict(row) for row in wards],
@@ -800,40 +843,36 @@ async def sos_alert(
             )
         else:
             if authenticated_observer:
-                try:
-                    connection.execute(
-                        """INSERT INTO security_alerts
-                           (id, kind, severity, source_observer_id, description,
-                            created_at, auth_status)
-                           VALUES (?, 'sos', ?, ?, ?, ?, ?)""",
-                        (
-                            body.alert_id, packet.severity, observer_id,
-                            f"{body.threat_type}; severity={body.severity}; context={body.pu_code}; location not shared",
-                            datetime.now(timezone.utc).isoformat(), auth_status,
-                        ),
-                    )
-                except sqlite3.IntegrityError as exc:
-                    if "UNIQUE constraint failed" in str(exc):
-                        return {"status": "duplicate", "alert_id": body.alert_id, "auth_status": auth_status}
-                    raise
-            try:
-                if not authenticated_observer:
-                    connection.execute(
+                inserted = connection.execute(
+                    """INSERT INTO security_alerts
+                       (id, kind, severity, source_observer_id, description,
+                        created_at, auth_status)
+                       VALUES (?, 'sos', ?, ?, ?, ?, ?)
+                       ON CONFLICT(id) DO NOTHING""",
+                    (
+                        body.alert_id, packet.severity, observer_id,
+                        f"{body.threat_type}; severity={body.severity}; context={body.pu_code}; location not shared",
+                        datetime.now(timezone.utc).isoformat(), auth_status,
+                    ),
+                )
+                if inserted.rowcount == 0:
+                    return {"status": "duplicate", "alert_id": body.alert_id, "auth_status": auth_status}
+            else:
+                inserted = connection.execute(
                     """INSERT INTO security_alerts
                        (id, kind, severity, source_observer_id, description, latitude,
                         longitude, created_at, auth_status)
-                       VALUES (?, 'sos', ?, ?, ?, ?, ?, ?, ?)""",
+                       VALUES (?, 'sos', ?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(id) DO NOTHING""",
                     (
                         body.alert_id, severity_name, observer_id,
                         f"{body.threat_type}; severity={body.severity}; context={body.pu_code}; source={auth_status}",
                         body.latitude, body.longitude,
                         datetime.now(timezone.utc).isoformat(), auth_status,
                     ),
-                    )
-            except sqlite3.IntegrityError as exc:
-                if "UNIQUE constraint failed" in str(exc):
+                )
+                if inserted.rowcount == 0:
                     return {"status": "duplicate", "alert_id": body.alert_id, "auth_status": auth_status}
-                raise
             result = {"recipient_count": 0}
         record_audit(
             connection, "sos_api_received", body.alert_id, payload_hash,
@@ -850,6 +889,177 @@ async def sos_alert(
 
 
 news_router = APIRouter(prefix=f"{API_PREFIX}/news")
+
+
+def _xml_local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].casefold()
+
+
+def _parse_rss_time(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        published = email.utils.parsedate_to_datetime(value)
+        if published.tzinfo is None:
+            published = published.replace(tzinfo=timezone.utc)
+        return published.astimezone(timezone.utc).isoformat()
+    except (TypeError, ValueError, OverflowError):
+        try:
+            published = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if published.tzinfo is None:
+            published = published.replace(tzinfo=timezone.utc)
+        return published.astimezone(timezone.utc).isoformat()
+
+
+def _publisher_host_allowed(host: str | None, source: dict[str, Any]) -> bool:
+    hostname = (host or "").casefold()
+    return any(
+        hostname == domain or hostname.endswith(f".{domain}")
+        for domain in source["hosts"]
+    )
+
+
+def _fetch_rss_source(source: dict[str, Any]) -> dict[str, Any]:
+    class PublisherRedirectHandler(HTTPRedirectHandler):
+        def redirect_request(self, request, response, code, message, headers, new_url):
+            try:
+                target = urlsplit(new_url)
+            except ValueError as exc:
+                raise ValueError("Feed redirect URL is invalid") from exc
+            if (
+                target.scheme != "https"
+                or not _publisher_host_allowed(target.hostname, source)
+                or target.username is not None
+                or target.password is not None
+            ):
+                raise ValueError("Feed redirected outside its trusted publisher domain")
+            return super().redirect_request(
+                request, response, code, message, headers, new_url
+            )
+
+    request = UrlRequest(
+        source["feed_url"],
+        headers={
+            "User-Agent": "VIGIL-News-Feed/1.0 (+https://vigil-global.vercel.app)",
+            "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml",
+        },
+    )
+    opener = build_opener(PublisherRedirectHandler())
+    with opener.open(request, timeout=8) as response:
+        final_host = urlsplit(response.geturl()).hostname
+        if not _publisher_host_allowed(final_host, source):
+            raise ValueError("Feed redirected outside its trusted publisher domain")
+        content = response.read(RSS_MAX_BYTES + 1)
+    if len(content) > RSS_MAX_BYTES:
+        raise ValueError("Feed exceeded the 2 MiB response limit")
+    if b"<!DOCTYPE" in content.upper() or b"<!ENTITY" in content.upper():
+        raise ValueError("Feed contains a prohibited DTD or entity declaration")
+    root = ET.fromstring(content)
+    headlines: list[dict[str, Any]] = []
+    for item in root.iter():
+        if _xml_local_name(item.tag) not in {"item", "entry"}:
+            continue
+        fields = {_xml_local_name(child.tag): child for child in item}
+        title_node = fields.get("title")
+        title = "".join(title_node.itertext()).strip() if title_node is not None else ""
+        link_node = fields.get("link")
+        link_value = ""
+        if link_node is not None:
+            link_value = (link_node.attrib.get("href") or "".join(link_node.itertext())).strip()
+            if link_node.attrib.get("rel", "alternate").casefold() not in {"alternate", ""}:
+                link_value = ""
+        link = urljoin(source["feed_url"], link_value)
+        try:
+            parsed_link = urlsplit(link)
+        except ValueError:
+            continue
+        if (
+            not title
+            or parsed_link.scheme != "https"
+            or not _publisher_host_allowed(parsed_link.hostname, source)
+            or parsed_link.username is not None
+            or parsed_link.password is not None
+        ):
+            continue
+        date_node = next(
+            (fields[name] for name in ("pubdate", "published", "updated", "date") if name in fields),
+            None,
+        )
+        publication_time = (
+            _parse_rss_time("".join(date_node.itertext()).strip())
+            if date_node is not None
+            else None
+        )
+        headlines.append({
+            "source": source["name"],
+            "title": title[:300],
+            "publication_time": publication_time,
+            "url": link,
+        })
+        if len(headlines) >= RSS_ITEM_LIMIT:
+            break
+    return {
+        "name": source["name"],
+        "headlines": headlines,
+        "error": None,
+    }
+
+
+async def _load_verified_feeds() -> dict[str, Any]:
+    now = time.monotonic()
+    with _RSS_CACHE_LOCK:
+        cached = _RSS_CACHE["payload"]
+        if cached is not None and _RSS_CACHE["expires_at"] > now:
+            return cached
+    results = await asyncio.gather(
+        *(asyncio.to_thread(_fetch_rss_source, source) for source in RSS_SOURCES),
+        return_exceptions=True,
+    )
+    source_results: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    for source, result in zip(RSS_SOURCES, results):
+        if isinstance(result, Exception):
+            source_results.append({
+                "name": source["name"],
+                "headlines": [],
+                "error": str(result)[:240],
+            })
+            errors.append({"source": source["name"], "message": str(result)[:240]})
+        else:
+            source_results.append(result)
+    headlines = [
+        headline
+        for result in source_results
+        for headline in result["headlines"]
+    ]
+    headlines.sort(
+        key=lambda item: item["publication_time"] or "",
+        reverse=True,
+    )
+    payload = {
+        "headlines": headlines,
+        "sources": source_results,
+        "source_errors": errors,
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "cache_seconds": RSS_CACHE_SECONDS,
+        "notice": (
+            "Headlines are supplied by the named publishers. Inclusion is not independent "
+            "fact-checking or a guarantee that every article is accurate."
+        ),
+    }
+    with _RSS_CACHE_LOCK:
+        _RSS_CACHE["payload"] = payload
+        _RSS_CACHE["expires_at"] = time.monotonic() + (
+            RSS_CACHE_SECONDS if headlines else 60
+        )
+    return payload
+
+
+@news_router.get("/verified-feeds")
+async def verified_news_feeds() -> dict[str, Any]:
+    return await _load_verified_feeds()
 
 
 @news_router.get("/posts")
@@ -1191,7 +1401,7 @@ app.include_router(news_router)
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "storage": "sqlite"}
+    return {"status": "ok", "storage": storage_backend()}
 
 
 if __name__ == "__main__":

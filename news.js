@@ -3,8 +3,7 @@
 const NEWS_API_BASE = (() => {
   const saved = localStorage.getItem("vigil.apiBaseUrl");
   if (saved) return saved.replace(/\/+$/, "");
-  if (["localhost", "127.0.0.1"].includes(location.hostname)) return "https://vigil-uzoa.onrender.com";
-  return location.origin;
+  return "https://vigil-uzoa.onrender.com";
 })();
 const NEWS_API_PREFIX = "/api/v1/news";
 const $ = (selector) => document.querySelector(selector);
@@ -195,6 +194,20 @@ function createPostCard(post) {
   const status = element("span", "unverified-pill", post.is_demo ? "DEMO · UNVERIFIED" : "UNVERIFIED CLAIM");
   status.setAttribute("aria-label", "Claim has not been independently verified");
   card.append(status);
+  const originTag = element(
+    "span",
+    "origin-tag",
+    post.media_url
+      ? "LIVE CAPTURE CLAIM · UNVERIFIED UPLOAD"
+      : "UNVERIFIED UPLOAD",
+  );
+  originTag.setAttribute(
+    "aria-label",
+    post.media_url
+      ? "User-submitted media; live capture and provenance have not been independently verified"
+      : "Citizen-submitted post; source and provenance have not been independently verified",
+  );
+  card.append(originTag);
   card.append(element("h3", "", post.title));
   card.append(element("p", "post-text", post.content));
   const points = element(
@@ -225,6 +238,53 @@ function createPostCard(post) {
   });
   card.append(actions);
   return card;
+}
+
+function formatPublicationTime(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return "Publication time unavailable";
+  return date.toLocaleString();
+}
+
+async function loadVerifiedFeeds() {
+  const feed = $("#verified-feed-list");
+  feed.replaceChildren();
+  $("#verified-feed-status").textContent = "Loading headlines from publisher RSS feeds…";
+  try {
+    const data = await requestJson("/verified-feeds");
+    const headlines = Array.isArray(data.headlines) ? data.headlines : [];
+    for (const headline of headlines) {
+      let url;
+      try {
+        url = new URL(headline.url);
+      } catch {
+        continue;
+      }
+      if (url.protocol !== "https:") continue;
+      const card = element("article", "verified-headline");
+      card.append(element("span", "publisher-label", headline.source || "Publisher feed"));
+      const link = element("a", "verified-headline-title", headline.title || "Untitled headline");
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      card.append(link);
+      const time = element("time", "verified-headline-time", formatPublicationTime(headline.publication_time));
+      if (headline.publication_time) time.dateTime = headline.publication_time;
+      card.append(time);
+      feed.append(card);
+    }
+    if (!headlines.length) {
+      feed.append(element("p", "verified-feed-empty", "No publisher headlines are available right now."));
+    }
+    const sourceErrors = Array.isArray(data.source_errors) ? data.source_errors : [];
+    $("#verified-feed-status").textContent = [
+      data.notice || "Publisher feeds are not independent fact-checks.",
+      sourceErrors.length ? `${sourceErrors.length} publisher feed(s) could not be reached.` : "",
+    ].filter(Boolean).join(" ");
+  } catch (error) {
+    feed.append(element("p", "verified-feed-empty", "Publisher headlines are temporarily unavailable."));
+    $("#verified-feed-status").textContent = `Feed request failed: ${error.message}`;
+  }
 }
 
 async function recordMetric(postId, eventType, watchSeconds = 0) {
@@ -424,6 +484,7 @@ function bindEvents() {
   $("#cancel-composer").addEventListener("click", () => $("#composer-dialog").close());
   $("#post-form").addEventListener("submit", publishPost);
   $("#refresh-feed").addEventListener("click", loadPosts);
+  $("#refresh-verified-feeds").addEventListener("click", loadVerifiedFeeds);
   $("#load-rewards").addEventListener("click", loadRewards);
   $("#creator-id").addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
@@ -459,7 +520,7 @@ async function init() {
     $("#creator-id").value = creatorId;
     $("#post-creator").value = creatorId;
   }
-  await Promise.all([loadPosts(), loadRewards()]);
+  await Promise.all([loadPosts(), loadRewards(), loadVerifiedFeeds()]);
 }
 
 init().catch((error) => {

@@ -4,10 +4,6 @@ const APP_CONFIG = {
   apiBaseUrl: (() => {
     const saved = localStorage.getItem("vigil.apiBaseUrl");
     if (saved) return saved.replace(/\/+$/, "");
-    if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
-      return "https://vigil-uzoa.onrender.com";
-    }
-    if (location.origin && location.origin !== "null") return location.origin;
     return "https://vigil-uzoa.onrender.com";
   })(),
 };

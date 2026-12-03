@@ -1,12 +1,12 @@
-"""SQLite persistence, vote validation, anomaly detection, and audit records."""
+"""Database persistence, vote validation, anomaly detection, and audit records."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import sqlite3
 import uuid
 from datetime import datetime, timezone
+from typing import Any
 
 try:
     from .seed_nigeria_db import connect_database
@@ -27,7 +27,7 @@ def sha256_hex(data: bytes | str) -> str:
 
 
 def record_audit(
-    connection: sqlite3.Connection,
+    connection: Any,
     event_type: str,
     entity_id: str | None,
     payload_sha256: str | None,
@@ -42,7 +42,7 @@ def record_audit(
 
 
 def create_security_alert(
-    connection: sqlite3.Connection,
+    connection: Any,
     *,
     kind: str,
     severity: str,
@@ -68,7 +68,7 @@ def create_security_alert(
 
 
 def _observer_matches_sender(
-    connection: sqlite3.Connection, observer_id: str, sender_sha256: str
+    connection: Any, observer_id: str, sender_sha256: str
 ) -> bool:
     row = connection.execute(
         "SELECT phone_lookup_hmac, active FROM observers WHERE id = ?", (observer_id,)

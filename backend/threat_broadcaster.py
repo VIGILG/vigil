@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-import sqlite3
+from typing import Any
 
 try:
     from .audit_engine import create_security_alert, utc_now
@@ -36,7 +36,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def find_nearby_observers(
-    connection: sqlite3.Connection,
+    connection: Any,
     latitude: float,
     longitude: float,
     source_observer_id: str,
@@ -61,7 +61,7 @@ def find_nearby_observers(
 
 
 def queue_sos_warning(
-    connection: sqlite3.Connection,
+    connection: Any,
     packet: SosPacket,
     pu_code: str | None = None,
 ) -> dict[str, object]:

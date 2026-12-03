@@ -45,6 +45,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .news-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: start; gap: 20px; margin-top: 22px; }
 .feed-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .feed-heading h2, .ledger-card h2, .principles-card h2 { margin: 0; font-size: 20px; letter-spacing: -.035em; }
+.verified-news-panel { margin-bottom: 20px; padding: 16px; border: 1px solid #dfe9e4; border-radius: 12px; background: #fff; }
+.verified-news-panel .feed-heading h2 { max-width: 500px; font-size: clamp(17px, 3vw, 22px); }
+.verified-feed-list { display: grid; gap: 8px; }
+.verified-headline { display: grid; gap: 5px; padding: 11px 12px; border: 1px solid #e8ede9; border-radius: 8px; background: #fafcfb; }
+.publisher-label { color: #355e50; font-size: 9px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+.verified-headline-title { color: #1d3831; font-size: 12px; font-weight: 750; line-height: 1.45; }
+.verified-headline-time { color: #74837b; font-size: 9px; }
+.verified-feed-empty { margin: 0; padding: 12px; color: var(--muted); font-size: 11px; }
+.origin-tag { display: inline-flex; width: fit-content; margin-top: 8px; padding: 5px 7px; border: 1px solid #e8dfc7; border-radius: 20px; background: #fff9e9; color: #755f2d; font-size: 8px; font-weight: 850; letter-spacing: .04em; }
 .page-notice { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #ebdfbc; border-radius: 8px; background: var(--amber-bg); color: #6d582a; font-size: 10px; line-height: 1.5; }
 .feed-list { display: grid; gap: 12px; }
 .post-card, .ledger-card, .principles-card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 3px 14px rgb(22 51 39 / 3%); }

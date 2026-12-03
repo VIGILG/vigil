@@ -39,10 +39,23 @@
 
       <div class="news-layout">
         <section class="feed-column" aria-labelledby="feed-heading">
+          <section class="verified-news-panel" aria-labelledby="verified-feed-heading">
+            <div class="feed-heading">
+              <div>
+                <p class="eyebrow">PUBLISHER RSS FEEDS</p>
+                <h2 id="verified-feed-heading">Verified Global &amp; Nigerian News</h2>
+              </div>
+              <button class="button button-outline" id="refresh-verified-feeds" type="button">Refresh headlines</button>
+            </div>
+            <p class="page-notice">Headlines link directly to BBC Africa, Al Jazeera, Premium Times, Channels TV, and Punch Nigeria. Publisher inclusion is not independent fact-checking.</p>
+            <div id="verified-feed-list" class="verified-feed-list" aria-live="polite"></div>
+            <p class="feed-message" id="verified-feed-status" role="status">Loading publisher headlines…</p>
+          </section>
+
           <div class="feed-heading">
             <div>
               <p class="eyebrow">COMMUNITY FEED</p>
-              <h2 id="feed-heading">Recent posts</h2>
+              <h2 id="feed-heading">Citizen posts · Live Capture or Unverified Upload</h2>
             </div>
             <button class="button button-outline" id="refresh-feed" type="button">Refresh</button>
           </div>
@@ -85,7 +98,7 @@
           </section>
         </aside>
       </div>
-      <footer class="news-footer">VIGIL prototype · No ad network, independent fact-checking authority, or verified news service is connected.</footer>
+      <footer class="news-footer">VIGIL prototype · No ad network or independent fact-checking authority is connected. Publisher RSS headlines are source links, not fact-checks.</footer>
     </main>
 
     <dialog id="composer-dialog" class="modal">
