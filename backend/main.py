@@ -2304,7 +2304,7 @@ async def lifespan(_: FastAPI):
                 connection.executemany("INSERT INTO lgas (code, state_code, name, is_demo) VALUES (?, ?, ?, ?) ON CONFLICT(code) DO NOTHING", list(lgas_seen.values()))
                 connection.executemany("INSERT INTO wards (code, lga_code, name, is_demo) VALUES (?, ?, ?, ?) ON CONFLICT(code) DO NOTHING", list(wards_seen.values()))
                 for i in range(0, len(pu_rows), 10000):
-                    connection.executemany("INSERT INTO polling_units (code, ward_code, name, registered_voters, latitude, longitude, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING", pu_rows[i:i+10000])
+                    connection.executemany("INSERT INTO polling_units (code, ward_code, name, registered_voters, latitude, longitude, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", pu_rows[i:i+10000])
         else:
             seed_demo_geography(connection)
     yield
