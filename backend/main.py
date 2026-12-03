@@ -2287,11 +2287,24 @@ async def lifespan(_: FastAPI):
         if full_csv.exists():
             real_count = int(connection.execute("SELECT COUNT(*) FROM polling_units WHERE is_demo = 0").fetchone()[0])
             if real_count < 100000:
-                connection.execute("DELETE FROM polling_units WHERE is_demo = 1")
-                connection.execute("DELETE FROM wards WHERE is_demo = 1")
-                connection.execute("DELETE FROM lgas WHERE is_demo = 1")
-                from seed_nigeria_db import import_geography_csv
-                import_geography_csv(connection, full_csv, "mykeels/inec-polling-units open civic dataset", "github-master")
+                import csv
+                from datetime import datetime, timezone
+                now_iso = datetime.now(timezone.utc).isoformat()
+                connection.execute("DELETE FROM polling_units")
+                connection.execute("DELETE FROM wards")
+                connection.execute("DELETE FROM lgas")
+                lgas_seen, wards_seen, pu_rows = {}, {}, []
+                with full_csv.open("r", encoding="utf-8-sig", newline="") as f:
+                    for r in csv.DictReader(f):
+                        lgas_seen[r["lga_code"]] = (r["lga_code"], r["state_code"], r["lga_name"], 0)
+                        wards_seen[r["ward_code"]] = (r["ward_code"], r["lga_code"], r["ward_name"], 0)
+                        lat = float(r["latitude"]) if r.get("latitude") else None
+                        lng = float(r["longitude"]) if r.get("longitude") else None
+                        pu_rows.append((r["polling_unit_code"], r["ward_code"], r["polling_unit_name"], int(r.get("registered_voters") or 0), lat, lng, 0))
+                connection.executemany("INSERT INTO lgas (code, state_code, name, is_demo) VALUES (?, ?, ?, ?) ON CONFLICT(code) DO NOTHING", list(lgas_seen.values()))
+                connection.executemany("INSERT INTO wards (code, lga_code, name, is_demo) VALUES (?, ?, ?, ?) ON CONFLICT(code) DO NOTHING", list(wards_seen.values()))
+                for i in range(0, len(pu_rows), 10000):
+                    connection.executemany("INSERT INTO polling_units (code, ward_code, name, registered_voters, latitude, longitude, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING", pu_rows[i:i+10000])
         else:
             seed_demo_geography(connection)
     yield
