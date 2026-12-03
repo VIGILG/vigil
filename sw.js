@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "vigil-observer-shell-v4";
+const CACHE_NAME = "vigil-observer-shell-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -11,6 +11,9 @@ const APP_SHELL = [
   "./news.html",
   "./news.css",
   "./news.js",
+  "./psephology.html",
+  "./psephology.css",
+  "./psephology.js",
 ];
 
 self.addEventListener("install", (event) => {

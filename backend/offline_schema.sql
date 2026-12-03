@@ -200,3 +200,110 @@ CREATE TABLE IF NOT EXISTS news_community_votes (
 
 CREATE INDEX IF NOT EXISTS news_votes_post_idx
     ON news_community_votes (post_id, vote_type);
+
+CREATE TABLE IF NOT EXISTS contributors (
+    contributor_id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    country_code TEXT NOT NULL CHECK (length(country_code) = 2),
+    email_or_contact_hash TEXT UNIQUE CHECK (
+        email_or_contact_hash IS NULL OR length(email_or_contact_hash) = 64
+    ),
+    account_status TEXT NOT NULL DEFAULT 'ACTIVE'
+        CHECK (account_status IN ('ACTIVE', 'WARNED', 'SUSPENDED', 'PERMANENTLY_BANNED')),
+    warning_count INTEGER NOT NULL DEFAULT 0 CHECK (warning_count >= 0),
+    moderation_note TEXT,
+    love_bank_credits INTEGER NOT NULL DEFAULT 0 CHECK (love_bank_credits >= 0),
+    revenue_sharing_eligible INTEGER NOT NULL DEFAULT 1
+        CHECK (revenue_sharing_eligible IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS contributors_status_idx
+    ON contributors (account_status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS citizen_reports (
+    report_id TEXT PRIMARY KEY,
+    contributor_id TEXT NOT NULL REFERENCES contributors(contributor_id),
+    category TEXT NOT NULL CHECK (
+        category IN ('GOOD_DEED', 'CORRUPTION_INJUSTICE', 'CIVIC_SERVICE', 'PUBLIC_SAFETY')
+    ),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    country_name TEXT NOT NULL,
+    location_label TEXT,
+    latitude REAL CHECK (latitude BETWEEN -90 AND 90),
+    longitude REAL CHECK (longitude BETWEEN -180 AND 180),
+    captured_at TEXT NOT NULL,
+    media_type TEXT NOT NULL CHECK (media_type IN ('photo', 'video', 'text')),
+    media_url TEXT,
+    media_content_type TEXT,
+    media_data BLOB,
+    media_sha256 TEXT CHECK (media_sha256 IS NULL OR length(media_sha256) = 64),
+    report_sha256 TEXT NOT NULL CHECK (length(report_sha256) = 64),
+    device_metadata_json TEXT NOT NULL,
+    moderation_status TEXT NOT NULL DEFAULT 'PENDING'
+        CHECK (moderation_status IN (
+            'PENDING', 'VERIFIED_PUBLISHED', 'REJECTED_FORGERY', 'REJECTED_COPYRIGHT'
+        )),
+    reviewer_note TEXT,
+    created_at TEXT NOT NULL,
+    published_at TEXT,
+    CHECK ((latitude IS NULL) = (longitude IS NULL)),
+    CHECK (
+        (media_type = 'text' AND media_data IS NULL)
+        OR (media_type IN ('photo', 'video') AND media_data IS NOT NULL)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS citizen_reports_pending_idx
+    ON citizen_reports (moderation_status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS citizen_reports_published_idx
+    ON citizen_reports (published_at DESC, report_id);
+
+CREATE INDEX IF NOT EXISTS citizen_reports_contributor_idx
+    ON citizen_reports (contributor_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS contributor_moderation_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    contributor_id TEXT NOT NULL REFERENCES contributors(contributor_id),
+    report_id TEXT REFERENCES citizen_reports(report_id),
+    action TEXT NOT NULL CHECK (
+        action IN ('REGISTER', 'WARN', 'SUSPEND', 'BAN', 'RESTORE', 'PUBLISH', 'REJECT')
+    ),
+    reason TEXT,
+    admin_note TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS contributor_moderation_events_idx
+    ON contributor_moderation_events (contributor_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS contributor_credit_events (
+    event_id TEXT PRIMARY KEY,
+    contributor_id TEXT NOT NULL REFERENCES contributors(contributor_id),
+    report_id TEXT NOT NULL UNIQUE REFERENCES citizen_reports(report_id),
+    credit_delta INTEGER NOT NULL CHECK (credit_delta > 0),
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS contributor_credit_events_idx
+    ON contributor_credit_events (contributor_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS psephology_polls (
+    poll_id TEXT PRIMARY KEY,
+    preference TEXT NOT NULL,
+    voter_status TEXT NOT NULL CHECK (
+        voter_status IN ('REGISTERED_VOTER', 'LIKELY_VOTER', 'OBSERVER')
+    ),
+    state_code TEXT REFERENCES states(code),
+    lga_code TEXT REFERENCES lgas(code),
+    location_consent_confirmed INTEGER NOT NULL DEFAULT 0
+        CHECK (location_consent_confirmed IN (0, 1)),
+    created_at TEXT NOT NULL,
+    CHECK (lga_code IS NULL OR state_code IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS psephology_polls_scope_idx
+    ON psephology_polls (state_code, lga_code, created_at);

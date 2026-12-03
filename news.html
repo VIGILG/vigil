@@ -19,8 +19,10 @@
         <span>VIGIL <small>NEWS & COMMUNITY</small></span>
       </a>
       <div class="header-links">
-        <a class="header-link" href="index.html">Observer console</a>
+        <a class="header-link" id="observer-nav" href="index.html">Observer console</a>
+        <a class="header-link" id="psephology-nav" href="psephology.html">Forecasting &amp; Psephology</a>
         <span class="api-status" id="api-status" role="status">Connecting…</span>
+        <button class="button button-outline" id="open-moderation" type="button">Admin review</button>
         <button class="button button-primary" id="open-composer" type="button">Create post</button>
       </div>
     </header>
@@ -35,6 +37,108 @@
           <strong>Claims are unverified until reviewed.</strong>
           <span>Domain reputation is unrated in this prototype.</span>
         </div>
+      </section>
+
+      <section class="integrity-policy" aria-labelledby="integrity-policy-heading">
+        <div>
+          <p class="eyebrow">VISION · PRINCIPLES · INTEGRITY</p>
+          <h2 id="integrity-policy-heading">Evidence with care. Community before clicks.</h2>
+        </div>
+        <p>VIGIL welcomes lawful, first-hand community reporting, public-interest journalism, and positive civic stories. Reports stay private in a human-review queue until approved. Love Bank credits are fixed points for reviewed publication. The separate Creator Reward Points panel is a non-cash engagement indicator; no one is rewarded for clicking advertisements. No advertising or payout program is currently connected.</p>
+        <p class="safety-disclaimer"><strong>Safety first:</strong> Do not trespass, confront people, expose vulnerable sources, or break local law to collect evidence. Remove sensitive faces or details where appropriate. Device timestamps, GPS, and hashes are useful clues, not proof of authenticity; browser-provided metadata can be incomplete or altered.</p>
+      </section>
+
+      <section class="journalism-layout" aria-label="Citizen journalism">
+        <div>
+          <section class="contributor-card" aria-labelledby="contributor-heading">
+            <p class="eyebrow">BORDERLESS CITIZEN JOURNALISM</p>
+            <h2 id="contributor-heading">Contributor account &amp; evidence upload</h2>
+            <p class="helper-copy">Register with a display name and country code. No contact details are collected; account recovery is not available yet. Keep your Contributor ID private.</p>
+            <div id="contributor-register-panel">
+              <form id="contributor-register-form" class="journalism-form">
+                <label for="contributor-display-name">Display name</label>
+                <input id="contributor-display-name" name="display_name" minlength="2" maxlength="80" required>
+                <label for="contributor-country-code">Country code (ISO 3166-1 alpha-2)</label>
+                <input id="contributor-country-code" name="country_code" value="NG" pattern="[A-Za-z]{2}" maxlength="2" required>
+                <button class="button button-primary" id="register-contributor" type="submit">Create contributor ID</button>
+                <p id="contributor-register-status" class="form-status" role="status"></p>
+              </form>
+            </div>
+            <div id="contributor-account-panel" hidden>
+              <dl class="contributor-ledger">
+                <div><dt>Contributor ID</dt><dd id="contributor-id-display">—</dd></div>
+                <div><dt>Account status</dt><dd id="contributor-status-display">—</dd></div>
+                <div><dt>Warnings</dt><dd id="contributor-warning-count">—</dd></div>
+                <div><dt>Love Bank Contributor Credits</dt><dd id="contributor-credit-count">—</dd></div>
+              </dl>
+              <p id="contributor-profile-notice" class="rate-note">Credits are fixed points for human-reviewed publication; they are not cash or a reward for advertising actions.</p>
+              <button class="button button-outline" id="forget-contributor" type="button">Forget this ID on this device</button>
+            </div>
+            <form id="citizen-report-form" class="journalism-form" hidden>
+              <h3>Submit a story for review</h3>
+              <label for="report-category">Story category</label>
+              <select id="report-category" name="category" required>
+                <option value="GOOD_DEED">Good deed</option>
+                <option value="CORRUPTION_INJUSTICE">Corruption / injustice</option>
+                <option value="CIVIC_SERVICE">Civic service</option>
+                <option value="PUBLIC_SAFETY">Public safety</option>
+              </select>
+              <label for="report-title">Title</label>
+              <input id="report-title" name="title" minlength="3" maxlength="160" required>
+              <label for="report-description">Description <span>Separate what you witnessed from what you heard; avoid unsupported accusations.</span></label>
+              <textarea id="report-description" name="description" rows="5" minlength="5" maxlength="10000" required></textarea>
+              <div class="form-grid">
+                <div>
+                  <label for="report-country">Country</label>
+                  <input id="report-country" name="country_name" value="Nigeria" maxlength="100" required>
+                </div>
+                <div>
+                  <label for="report-location">Location label (optional)</label>
+                  <input id="report-location" name="location_label" maxlength="200" placeholder="City, district, or general area">
+                </div>
+                <p class="rate-note">If approved, your display name, country, location label, title, and story will be public. Exact GPS coordinates are restricted to the review workflow.</p>
+              </div>
+              <label class="checkbox-label" for="report-share-location">
+                <input id="report-share-location" type="checkbox">
+                Include my current GPS location with this report (requested only after submit).
+              </label>
+              <label for="report-capture-mode">Media provenance label <span>Self-reported; this browser cannot verify that a file was freshly captured.</span></label>
+              <select id="report-capture-mode">
+                <option value="UNVERIFIED_UPLOAD">Unverified upload (default)</option>
+                <option value="LIVE_CAPTURE_SELF_REPORTED">Live capture (self-reported)</option>
+              </select>
+              <label for="report-media">Photo or short video <span>Optional. Maximum 8 MiB. Camera/file picker; browser metadata is self-reported and EXIF is not independently validated.</span></label>
+              <input id="report-media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" capture="environment">
+              <label class="checkbox-label" for="report-originality">
+                <input id="report-originality" type="checkbox" required>
+                I have the right to submit this material and understand it remains pending human review.
+              </label>
+              <label class="checkbox-label" for="report-metadata-consent">
+                <input id="report-metadata-consent" type="checkbox" required>
+                I understand that browser/device metadata and the selected file timestamp are sent to moderators. GPS is included only if I separately opt in above.
+              </label>
+              <button class="button button-primary" id="submit-citizen-report" type="submit">Submit privately for review</button>
+              <p id="citizen-report-status" class="form-status" role="status"></p>
+              <p class="rate-note">Submissions need a connection. GPS is optional and requires permission. The submission time uses the browser clock; browser platform, language, timezone, file timestamp, and a media hash are sent to moderators. EXIF is not extracted or independently validated. Hashes do not prove when, where, or by whom media was created.</p>
+            </form>
+          </section>
+
+          <section class="published-journalism" aria-labelledby="published-journalism-heading">
+            <div class="feed-heading">
+              <div><p class="eyebrow">HUMAN REVIEWED</p><h2 id="published-journalism-heading">Verified citizen reports</h2></div>
+              <button class="button button-outline" id="refresh-journalism" type="button">Refresh reports</button>
+            </div>
+            <p class="page-notice">Only reports explicitly approved by a moderator are shown. “Verified” refers to this review workflow, not a guarantee of absolute truth.</p>
+            <div id="journalism-feed" class="feed-list" aria-live="polite"></div>
+            <p id="journalism-feed-status" class="feed-message" role="status"></p>
+          </section>
+        </div>
+        <aside class="journalism-admin-entry">
+          <p class="eyebrow">HUMAN MODERATION</p>
+          <h2>Pending reports stay private</h2>
+          <p>Administrators review provenance, safety, and copyright before a report can be published or earn a contributor credit.</p>
+          <button class="button button-outline" id="open-moderation-secondary" type="button">Open moderation drawer</button>
+        </aside>
       </section>
 
       <div class="news-layout">
@@ -134,6 +238,44 @@
       </form>
     </dialog>
 
+    <dialog id="moderation-dialog" class="modal moderation-modal">
+      <div class="modal-heading">
+        <div><p class="eyebrow">ADMIN ONLY · SERVER TOKEN REQUIRED</p><h2>Verification &amp; moderation</h2></div>
+        <button class="icon-close" id="close-moderation" type="button" aria-label="Close">×</button>
+      </div>
+      <p class="modal-notice">The admin token is sent only to the API in an HTTPS request and held in session memory for this page. Never paste it into public devices or shared screenshots.</p>
+      <form id="moderation-unlock-form" class="journalism-form">
+        <label for="moderation-token">VIGIL_NEWS_ADMIN_TOKEN</label>
+        <input id="moderation-token" type="password" autocomplete="current-password" maxlength="512" required>
+        <button class="button button-primary" type="submit">Unlock pending queue</button>
+      </form>
+      <p id="moderation-status" class="form-status" role="status"></p>
+      <div id="moderation-contributor-tools" class="moderation-tools" hidden>
+        <h3>Contributor account action</h3>
+        <form id="moderation-contributor-form" class="journalism-form">
+          <label for="moderation-contributor-id">Contributor ID</label>
+          <input id="moderation-contributor-id" pattern="[A-Za-z0-9_-]+" maxlength="64" required>
+          <label for="moderation-contributor-action">Action</label>
+          <select id="moderation-contributor-action">
+            <option value="WARN">Warn</option>
+            <option value="SUSPEND">Suspend</option>
+            <option value="BAN">Permanently ban</option>
+            <option value="RESTORE">Restore</option>
+          </select>
+          <label for="moderation-contributor-reason">Reason (logged)</label>
+          <textarea id="moderation-contributor-reason" minlength="3" maxlength="1000" required></textarea>
+          <label class="checkbox-label" for="restore-revenue-eligibility">
+            <input id="restore-revenue-eligibility" type="checkbox">
+            Explicitly restore revenue eligibility after a review (unchecked keeps it frozen).
+          </label>
+          <button class="button button-outline" type="submit">Apply account action</button>
+        </form>
+      </div>
+      <section id="moderation-queue-panel" aria-label="Pending journalism reports">
+        <div id="moderation-queue" class="moderation-queue"></div>
+      </section>
+    </dialog>
+
     <dialog id="post-detail-dialog" class="modal detail-modal">
       <div class="modal-heading">
         <div><p class="eyebrow">POST & VERIFICATION AUDIT TRAIL</p><h2 id="detail-title">Post details</h2></div>
@@ -154,18 +296,5 @@
         <span>Advertisement placement</span><strong>Network not connected</strong><small>Transparent ad slot preview · no script or tracking vendor is loaded.</small>
       </div>
     </dialog>
-  
-<!-- VIGIL Global Ad & Voluntary Support Section -->
-<section id="vigil-support-ads" style="max-width:760px;margin:24px auto;padding:16px;border-radius:12px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.04);text-align:center;font-family:inherit;">
-  <div id="vigil-ad-slot-1" style="min-height:60px;margin-bottom:14px;padding:10px;border:1px dashed rgba(148,163,184,0.45);border-radius:8px;font-size:12px;opacity:0.8;">
-    <!-- PASTE YOUR AD NETWORK SCRIPT (ADSTERRA / MONETAG / ADSENSE) INSIDE THIS DIV -->
-    Sponsored Space · Helps keep VIGIL Global free for communities
-  </div>
-  <div style="padding:8px 4px;">
-    <strong style="display:block;font-size:15px;margin-bottom:6px;">Support VIGIL Global</strong>
-    <p style="margin:0 0 12px;font-size:13px;opacity:0.85;">VIGIL Global is free for citizens, observers, and communities worldwide. Voluntary contributions help cover server, SMS gateway, and safety alert costs.</p>
-    <a id="vigil-support-link" href="#support" onclick="alert('Thank you for wanting to support VIGIL Global! Replace #support in index.html and news.html with your Payoneer, Ko-fi, or Buy Me a Coffee link.');return false;" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;">Support This Mission</a>
-  </div>
-</section>
 </body>
 </html>

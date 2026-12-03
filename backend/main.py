@@ -9,6 +9,7 @@ import os
 import re
 import secrets
 import asyncio
+import base64
 import email.utils
 import threading
 import time
@@ -23,6 +24,7 @@ from urllib.request import HTTPRedirectHandler, Request as UrlRequest, build_ope
 
 from fastapi import APIRouter, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 try:
@@ -82,6 +84,14 @@ PARTY_CODES = ("APC", "LP", "PDP", "NDC", "ADC", "APM", "PRP", "SDP", "OTH")
 RSS_CACHE_SECONDS = 300
 RSS_MAX_BYTES = 2 * 1024 * 1024
 RSS_ITEM_LIMIT = 12
+JOURNALISM_MEDIA_MAX_BYTES = 8 * 1024 * 1024
+JOURNALISM_CREDIT_PER_PUBLISHED_REPORT = 1
+PSEPHOLOGY_TURNOUT_WEIGHTS = {
+    "REGISTERED_VOTER": 0.65,
+    "LIKELY_VOTER": 0.85,
+}
+PSEPHOLOGY_PARTIES = frozenset(PARTY_CODES)
+_RATE_LIMIT_HASH_KEY = secrets.token_bytes(32)
 RSS_SOURCES = (
     {
         "name": "BBC Africa",
@@ -168,6 +178,57 @@ class NewsMetricSubmission(BaseModel):
 class NewsVoteSubmission(BaseModel):
     vote_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
     vote_type: Literal["supports_source", "disputes_claim", "needs_review"]
+
+
+class ContributorRegistration(BaseModel):
+    display_name: str = Field(min_length=2, max_length=80)
+    country_code: str = Field(pattern=r"^[A-Za-z]{2}$")
+    email_or_contact_hash: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
+
+
+class CitizenReportSubmission(BaseModel):
+    contributor_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    rights_confirmed: bool
+    metadata_consent: bool
+    location_consent: bool = False
+    category: Literal["GOOD_DEED", "CORRUPTION_INJUSTICE", "CIVIC_SERVICE", "PUBLIC_SAFETY"]
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(min_length=5, max_length=10_000)
+    country_name: str = Field(min_length=2, max_length=100)
+    location_label: str | None = Field(default=None, max_length=200)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    captured_at: str = Field(min_length=10, max_length=64)
+    media_type: Literal["photo", "video", "text"]
+    media_content_type: str | None = Field(default=None, max_length=100)
+    media_data_base64: str | None = Field(
+        default=None,
+        max_length=((JOURNALISM_MEDIA_MAX_BYTES + 2) // 3) * 4,
+    )
+    device_metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ContributorModeration(BaseModel):
+    action: Literal["WARN", "SUSPEND", "BAN", "RESTORE"]
+    reason: str = Field(min_length=3, max_length=1000)
+    restore_revenue_eligibility: bool = False
+
+
+class CitizenReportReview(BaseModel):
+    moderation_status: Literal[
+        "VERIFIED_PUBLISHED", "REJECTED_FORGERY", "REJECTED_COPYRIGHT"
+    ]
+    reviewer_note: str = Field(min_length=3, max_length=2000)
+    contributor_action: Literal["WARN", "SUSPEND", "BAN"] | None = None
+
+
+class PsephologyPollSubmission(BaseModel):
+    preference: str = Field(min_length=1, max_length=80)
+    consent_confirmed: bool
+    location_consent_confirmed: bool = False
+    voter_status: Literal["REGISTERED_VOTER", "LIKELY_VOTER", "OBSERVER"]
+    state_code: str | None = Field(default=None, min_length=2, max_length=32)
+    lga_code: str | None = Field(default=None, min_length=2, max_length=64)
 
 
 NEWS_ESTIMATOR_RATES = {
@@ -364,6 +425,123 @@ def require_token(configured_token: str, supplied: str | None, label: str) -> No
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid {label} credential",
         )
+
+
+def _privacy_rate_key(request: Request, scope: str) -> str:
+    client_address = request.client.host if request.client else "unknown-client"
+    window = int(datetime.now(timezone.utc).timestamp()) // RATE_LIMIT_WINDOW_SECONDS
+    material = f"{scope}:{window}:{client_address}".encode("utf-8")
+    return hmac.new(_RATE_LIMIT_HASH_KEY, material, hashlib.sha256).hexdigest()
+
+
+def _enforce_public_limit(scope: str, request: Request, limit: int = 8) -> None:
+    with connect_database(DATABASE_PATH) as connection:
+        if not _allow_rate(connection, scope, _privacy_rate_key(request, scope), limit):
+            raise HTTPException(status_code=429, detail="Submission rate limit exceeded")
+
+
+def _apply_contributor_action(
+    connection: Any,
+    contributor_id: str,
+    action: str,
+    reason: str,
+    *,
+    report_id: str | None = None,
+    admin_note: str | None = None,
+    restore_revenue_eligibility: bool = False,
+) -> None:
+    contributor = connection.execute(
+        "SELECT account_status, warning_count, moderation_note FROM contributors WHERE contributor_id = ?",
+        (contributor_id,),
+    ).fetchone()
+    if not contributor:
+        raise HTTPException(status_code=404, detail="Contributor not found")
+    now = datetime.now(timezone.utc).isoformat()
+    status_value = contributor["account_status"]
+    warning_count = int(contributor["warning_count"])
+    revenue_eligible = None
+    if action == "WARN":
+        warning_count += 1
+        if status_value not in {"SUSPENDED", "PERMANENTLY_BANNED"}:
+            status_value = "WARNED"
+    elif action == "SUSPEND":
+        status_value = "SUSPENDED"
+    elif action == "BAN":
+        status_value = "PERMANENTLY_BANNED"
+        revenue_eligible = 0
+    elif action == "RESTORE":
+        status_value = "ACTIVE"
+        if restore_revenue_eligibility:
+            revenue_eligible = 1
+    else:
+        raise ValueError(f"Unsupported contributor action: {action}")
+    prior_note = contributor["moderation_note"] or ""
+    note = f"{prior_note}\n{now} {action}: {reason}".strip()[-4000:]
+    if revenue_eligible is None:
+        connection.execute(
+            """UPDATE contributors SET account_status = ?, warning_count = ?,
+               moderation_note = ? WHERE contributor_id = ?""",
+            (status_value, warning_count, note, contributor_id),
+        )
+    else:
+        connection.execute(
+            """UPDATE contributors SET account_status = ?, warning_count = ?,
+               moderation_note = ?, revenue_sharing_eligible = ?
+               WHERE contributor_id = ?""",
+            (status_value, warning_count, note, revenue_eligible, contributor_id),
+        )
+    connection.execute(
+        """INSERT INTO contributor_moderation_events
+           (contributor_id, report_id, action, reason, admin_note, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (contributor_id, report_id, action, reason, admin_note, now),
+    )
+
+
+def _journalism_report_view(
+    report: Any,
+    *,
+    include_private: bool = False,
+) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "report_id": report["report_id"],
+        "display_name": report["display_name"],
+        "category": report["category"],
+        "title": report["title"],
+        "description": report["description"],
+        "country_name": report["country_name"],
+        "location_label": report["location_label"],
+        "captured_at": report["captured_at"],
+        "media_type": report["media_type"],
+        "media_url": report["media_url"],
+        "media_sha256": report["media_sha256"],
+        "report_sha256": report["report_sha256"],
+        "moderation_status": report["moderation_status"],
+        "created_at": report["created_at"],
+        "published_at": report["published_at"],
+        "capture_mode": json.loads(report["device_metadata_json"]).get("capture_mode", "UNVERIFIED_UPLOAD"),
+    }
+    if include_private:
+        result.update({
+            "contributor_id": report["contributor_id"],
+            "latitude": report["latitude"],
+            "longitude": report["longitude"],
+            "media_content_type": report["media_content_type"],
+            "device_metadata": json.loads(report["device_metadata_json"]),
+            "reviewer_note": report["reviewer_note"],
+        })
+    return result
+
+
+def _journalism_select() -> str:
+    return """SELECT r.report_id, r.contributor_id, c.display_name, r.category,
+                     r.title, r.description, r.country_name, r.location_label,
+                     r.latitude, r.longitude, r.captured_at, r.media_type, r.media_url,
+                     r.media_content_type, r.media_sha256, r.report_sha256,
+                     r.device_metadata_json, r.moderation_status, r.reviewer_note,
+                     r.created_at, r.published_at
+              FROM citizen_reports r
+              JOIN contributors c ON c.contributor_id = r.contributor_id"""
 
 
 def _store_fragment(frame_text: str, sender_hash: str) -> list[str] | None:
@@ -1062,6 +1240,627 @@ async def verified_news_feeds() -> dict[str, Any]:
     return await _load_verified_feeds()
 
 
+journalism_router = APIRouter(prefix=f"{API_PREFIX}/journalism")
+
+
+@journalism_router.post("/contributors", status_code=201)
+async def register_contributor(
+    registration: ContributorRegistration,
+    request: Request,
+) -> dict[str, Any]:
+    _enforce_public_limit("journalism_registration", request, limit=5)
+    display_name = registration.display_name.strip()
+    if len(display_name) < 2:
+        raise HTTPException(status_code=422, detail="Display name must contain at least two characters")
+    contact_hash = (
+        registration.email_or_contact_hash.lower()
+        if registration.email_or_contact_hash
+        else None
+    )
+    contributor_id = f"contrib_{secrets.token_urlsafe(18)}"
+    now = datetime.now(timezone.utc).isoformat()
+    with connect_database(DATABASE_PATH) as connection:
+        if contact_hash and connection.execute(
+            "SELECT contributor_id FROM contributors WHERE email_or_contact_hash = ?",
+            (contact_hash,),
+        ).fetchone():
+            raise HTTPException(
+                status_code=409,
+                detail="A contributor account with this contact hash already exists",
+            )
+        connection.execute(
+            """INSERT INTO contributors
+               (contributor_id, display_name, country_code, email_or_contact_hash, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (
+                contributor_id,
+                display_name,
+                registration.country_code.upper(),
+                contact_hash,
+                now,
+            ),
+        )
+        connection.execute(
+            """INSERT INTO contributor_moderation_events
+               (contributor_id, action, reason, created_at)
+               VALUES (?, 'REGISTER', 'Contributor self-registration', ?)""",
+            (contributor_id, now),
+        )
+        return {
+            "contributor_id": contributor_id,
+            "display_name": display_name,
+            "country_code": registration.country_code.upper(),
+            "account_status": "ACTIVE",
+            "warning_count": 0,
+            "love_bank_credits": 0,
+            "notice": "Keep this Contributor ID private; account recovery is not available in this prototype.",
+        }
+
+
+@journalism_router.get("/contributors/{contributor_id}")
+async def contributor_profile(contributor_id: str) -> dict[str, Any]:
+    with connect_database(DATABASE_PATH) as connection:
+        contributor = connection.execute(
+            """SELECT contributor_id, display_name, country_code, account_status,
+                      warning_count, love_bank_credits, created_at
+               FROM contributors WHERE contributor_id = ?""",
+            (contributor_id,),
+        ).fetchone()
+    if not contributor:
+        raise HTTPException(status_code=404, detail="Contributor not found")
+    return dict(contributor)
+
+
+@journalism_router.post("/submit", status_code=201)
+async def submit_citizen_report(
+    submission: CitizenReportSubmission,
+    request: Request,
+) -> dict[str, Any]:
+    _enforce_public_limit("journalism_submit", request, limit=6)
+    if not submission.rights_confirmed or not submission.metadata_consent:
+        raise HTTPException(
+            status_code=422,
+            detail="Confirm content rights and metadata disclosure before submitting",
+        )
+    try:
+        captured_at = datetime.fromisoformat(submission.captured_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="captured_at must be an ISO-8601 timestamp") from exc
+    if captured_at.tzinfo is None:
+        raise HTTPException(status_code=422, detail="captured_at must include a timezone")
+    if (submission.latitude is None) != (submission.longitude is None):
+        raise HTTPException(status_code=422, detail="Latitude and longitude must both be provided or omitted")
+    if submission.latitude is not None and not submission.location_consent:
+        raise HTTPException(status_code=422, detail="Explicit location consent is required to include GPS coordinates")
+    if len(json.dumps(submission.device_metadata, ensure_ascii=False)) > 12_000:
+        raise HTTPException(status_code=413, detail="Capture metadata exceeds 12 KB")
+    media_bytes: bytes | None = None
+    media_hash: str | None = None
+    media_content_type: str | None = None
+    if submission.media_type == "text":
+        if submission.media_data_base64 or submission.media_content_type:
+            raise HTTPException(status_code=422, detail="Text reports cannot include uploaded media")
+    else:
+        if not submission.media_data_base64 or not submission.media_content_type:
+            raise HTTPException(status_code=422, detail="Photo and video reports need uploaded media")
+        try:
+            media_bytes = base64.b64decode(submission.media_data_base64, validate=True)
+        except (ValueError, base64.binascii.Error) as exc:
+            raise HTTPException(status_code=422, detail="Uploaded media must be valid Base64") from exc
+        if not media_bytes or len(media_bytes) > JOURNALISM_MEDIA_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Media must be between 1 byte and 8 MiB")
+        media_content_type = submission.media_content_type.casefold()
+        allowed_types = {
+            "photo": {"image/jpeg", "image/png", "image/webp", "image/gif"},
+            "video": {"video/mp4", "video/webm", "video/quicktime"},
+        }
+        if media_content_type not in allowed_types[submission.media_type]:
+            raise HTTPException(status_code=415, detail="Unsupported uploaded media content type")
+        media_hash = hashlib.sha256(media_bytes).hexdigest()
+
+    now = datetime.now(timezone.utc).isoformat()
+    report_id = secrets.token_hex(16)
+    metadata = dict(submission.device_metadata)
+    metadata["user_consents"] = {
+        "content_rights": submission.rights_confirmed,
+        "metadata_disclosure": submission.metadata_consent,
+        "gps_location": submission.location_consent,
+    }
+    metadata["server_capture_metadata"] = {
+        "server_received_at": now,
+        "user_agent": request.headers.get("user-agent", "")[:300],
+        "capture_mode": "browser_file_upload" if media_bytes else "text_entry",
+    }
+    fingerprint_fields = {
+        "report_id": report_id,
+        "contributor_id": submission.contributor_id,
+        "category": submission.category,
+        "title": submission.title.strip(),
+        "description": submission.description.strip(),
+        "country_name": submission.country_name.strip(),
+        "location_label": submission.location_label.strip() if submission.location_label else None,
+        "latitude": submission.latitude,
+        "longitude": submission.longitude,
+        "captured_at": captured_at.astimezone(timezone.utc).isoformat(),
+        "media_type": submission.media_type,
+        "media_content_type": media_content_type,
+        "media_sha256": media_hash,
+        "device_metadata": metadata,
+    }
+    report_hash = hashlib.sha256(
+        json.dumps(
+            fingerprint_fields,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+    ).hexdigest()
+    with connect_database(DATABASE_PATH) as connection:
+        contributor = connection.execute(
+            """SELECT account_status FROM contributors
+               WHERE contributor_id = ?""",
+            (submission.contributor_id,),
+        ).fetchone()
+        if not contributor:
+            raise HTTPException(status_code=404, detail="Register as a contributor before submitting a report")
+        if contributor["account_status"] in {"SUSPENDED", "PERMANENTLY_BANNED"}:
+            raise HTTPException(status_code=403, detail="This contributor account cannot submit reports")
+        connection.execute(
+            """INSERT INTO citizen_reports
+               (report_id, contributor_id, category, title, description, country_name,
+                location_label, latitude, longitude, captured_at, media_type, media_content_type,
+                media_data, media_sha256, report_sha256, device_metadata_json,
+                moderation_status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)""",
+            (
+                report_id,
+                submission.contributor_id,
+                submission.category,
+                submission.title.strip(),
+                submission.description.strip(),
+                submission.country_name.strip(),
+                submission.location_label.strip() if submission.location_label else None,
+                submission.latitude,
+                submission.longitude,
+                captured_at.astimezone(timezone.utc).isoformat(),
+                submission.media_type,
+                media_content_type,
+                media_bytes,
+                media_hash,
+                report_hash,
+                json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+                now,
+            ),
+        )
+        return {
+            "report_id": report_id,
+            "moderation_status": "PENDING",
+            "media_sha256": media_hash,
+            "report_sha256": report_hash,
+            "created_at": now,
+            "notice": "Submitted for human review; nothing is published until an administrator verifies it.",
+        }
+
+
+@journalism_router.get("/published")
+async def published_citizen_reports(
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10_000),
+) -> dict[str, Any]:
+    with connect_database(DATABASE_PATH) as connection:
+        rows = connection.execute(
+            _journalism_select()
+            + """ WHERE r.moderation_status = 'VERIFIED_PUBLISHED'
+                ORDER BY r.published_at DESC, r.report_id DESC LIMIT ? OFFSET ?""",
+            (limit, offset),
+        ).fetchall()
+    return {
+        "reports": [
+            _journalism_report_view(row)
+            for row in rows
+        ],
+        "limit": limit,
+        "offset": offset,
+        "notice": "Only human-reviewed reports marked VERIFIED_PUBLISHED appear here.",
+    }
+
+
+@journalism_router.get("/media/{report_id}")
+async def citizen_report_media(
+    report_id: str,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> Response:
+    is_admin = False
+    if x_admin_token:
+        require_token(NEWS_ADMIN_TOKEN, x_admin_token, "News admin")
+        is_admin = True
+    with connect_database(DATABASE_PATH) as connection:
+        report = connection.execute(
+            """SELECT media_data, media_content_type, moderation_status
+               FROM citizen_reports WHERE report_id = ?""",
+            (report_id,),
+        ).fetchone()
+    if not report or (report["moderation_status"] != "VERIFIED_PUBLISHED" and not is_admin):
+        raise HTTPException(status_code=404, detail="Report media not found")
+    if not report["media_data"] or report["media_content_type"] not in {
+        "image/jpeg", "image/png", "image/webp", "image/gif",
+        "video/mp4", "video/webm", "video/quicktime",
+    }:
+        raise HTTPException(status_code=404, detail="Report media not found")
+    return Response(
+        content=bytes(report["media_data"]),
+        media_type=report["media_content_type"],
+        headers={
+            "Cache-Control": "private, no-store" if is_admin else "public, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
+
+
+admin_router = APIRouter(prefix=f"{API_PREFIX}/admin")
+
+
+@admin_router.post("/contributors/{contributor_id}/moderate")
+async def moderate_contributor(
+    contributor_id: str,
+    moderation: ContributorModeration,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, Any]:
+    require_token(NEWS_ADMIN_TOKEN, x_admin_token, "News admin")
+    if moderation.action != "RESTORE" and moderation.restore_revenue_eligibility:
+        raise HTTPException(status_code=422, detail="Revenue eligibility can only be changed during RESTORE")
+    with connect_database(DATABASE_PATH) as connection:
+        _apply_contributor_action(
+            connection,
+            contributor_id,
+            moderation.action,
+            moderation.reason.strip(),
+            restore_revenue_eligibility=moderation.restore_revenue_eligibility,
+        )
+        contributor = connection.execute(
+            """SELECT contributor_id, account_status, warning_count,
+                      love_bank_credits, revenue_sharing_eligible
+               FROM contributors WHERE contributor_id = ?""",
+            (contributor_id,),
+        ).fetchone()
+        return dict(contributor)
+
+
+@admin_router.get("/journalism/pending")
+async def pending_citizen_reports(
+    limit: int = Query(default=50, ge=1, le=100),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, Any]:
+    require_token(NEWS_ADMIN_TOKEN, x_admin_token, "News admin")
+    with connect_database(DATABASE_PATH) as connection:
+        rows = connection.execute(
+            _journalism_select()
+            + """ WHERE r.moderation_status = 'PENDING'
+                ORDER BY r.created_at ASC, r.report_id ASC LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    return {
+        "reports": [
+            _journalism_report_view(row, include_private=True)
+            for row in rows
+        ],
+    }
+
+
+@admin_router.post("/journalism/{report_id}/review")
+async def review_citizen_report(
+    report_id: str,
+    review: CitizenReportReview,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, Any]:
+    require_token(NEWS_ADMIN_TOKEN, x_admin_token, "News admin")
+    reviewer_note = review.reviewer_note.strip()
+    if not reviewer_note:
+        raise HTTPException(status_code=422, detail="A reviewer note is required")
+    if review.moderation_status == "VERIFIED_PUBLISHED" and review.contributor_action:
+        raise HTTPException(status_code=422, detail="Contributor sanctions cannot accompany publication")
+    contributor_action = review.contributor_action
+    if review.moderation_status == "REJECTED_FORGERY" and contributor_action is None:
+        contributor_action = "WARN"
+    with connect_database(DATABASE_PATH) as connection:
+        report = connection.execute(
+            """SELECT report_id, contributor_id, moderation_status, report_sha256,
+                      media_type, title, description, media_data
+               FROM citizen_reports WHERE report_id = ?""",
+            (report_id,),
+        ).fetchone()
+        if not report:
+            raise HTTPException(status_code=404, detail="Citizen report not found")
+        if report["moderation_status"] != "PENDING":
+            raise HTTPException(status_code=409, detail="Only pending reports can be reviewed")
+        contributor = connection.execute(
+            """SELECT account_status FROM contributors WHERE contributor_id = ?""",
+            (report["contributor_id"],),
+        ).fetchone()
+        if (
+            review.moderation_status == "VERIFIED_PUBLISHED"
+            and contributor["account_status"] in {"SUSPENDED", "PERMANENTLY_BANNED"}
+        ):
+            raise HTTPException(status_code=409, detail="A suspended or banned contributor cannot publish new reports")
+
+        published_at = datetime.now(timezone.utc).isoformat() if (
+            review.moderation_status == "VERIFIED_PUBLISHED"
+        ) else None
+        update = connection.execute(
+            """UPDATE citizen_reports
+               SET moderation_status = ?, reviewer_note = ?, published_at = ?
+               WHERE report_id = ? AND moderation_status = 'PENDING'""",
+            (review.moderation_status, reviewer_note, published_at, report_id),
+        )
+        if update.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Report was already reviewed")
+
+        if review.moderation_status == "VERIFIED_PUBLISHED":
+            public_creator_id = f"citizen-{report_id[:12]}"
+            content_canonical = json.dumps(
+                {
+                    "creator_id": public_creator_id,
+                    "post_type": report["media_type"] if report["media_type"] != "photo" else "image",
+                    "title": report["title"],
+                    "content": report["description"],
+                    "source_url": None,
+                    "source_domain": None,
+                    "source_sha256": report["report_sha256"],
+                    "media_url": (
+                        f"{API_PREFIX}/journalism/media/{report_id}"
+                        if report["media_data"] is not None
+                        else None
+                    ),
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            )
+            post_type = "image" if report["media_type"] == "photo" else report["media_type"]
+            media_url = (
+                f"{API_PREFIX}/journalism/media/{report_id}"
+                if report["media_data"] is not None
+                else None
+            )
+            connection.execute(
+                """INSERT INTO news_posts
+                   (id, creator_id, post_type, title, content, source_url, source_domain,
+                    source_sha256, media_url, content_sha256, domain_reputation,
+                    claim_status, created_at)
+                   VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 'HUMAN_REVIEWED',
+                           'VERIFIED_PUBLISHED', ?)""",
+                (
+                    report_id,
+                    public_creator_id,
+                    post_type,
+                    report["title"],
+                    report["description"],
+                    report["report_sha256"],
+                    media_url,
+                    hashlib.sha256(content_canonical.encode("utf-8")).hexdigest(),
+                    published_at,
+                ),
+            )
+            connection.execute(
+                """INSERT INTO contributor_credit_events
+                   (event_id, contributor_id, report_id, credit_delta, reason, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    secrets.token_hex(16),
+                    report["contributor_id"],
+                    report_id,
+                    JOURNALISM_CREDIT_PER_PUBLISHED_REPORT,
+                    "Human-reviewed report published",
+                    published_at,
+                ),
+            )
+            connection.execute(
+                """UPDATE contributors SET love_bank_credits = love_bank_credits + ?
+                   WHERE contributor_id = ?""",
+                (JOURNALISM_CREDIT_PER_PUBLISHED_REPORT, report["contributor_id"]),
+            )
+            connection.execute(
+                """INSERT INTO contributor_moderation_events
+                   (contributor_id, report_id, action, reason, admin_note, created_at)
+                   VALUES (?, ?, 'PUBLISH', ?, ?, ?)""",
+                (report["contributor_id"], report_id, reviewer_note, reviewer_note, published_at),
+            )
+        else:
+            connection.execute(
+                """INSERT INTO contributor_moderation_events
+                   (contributor_id, report_id, action, reason, admin_note, created_at)
+                   VALUES (?, ?, 'REJECT', ?, ?, ?)""",
+                (
+                    report["contributor_id"],
+                    report_id,
+                    review.moderation_status,
+                    reviewer_note,
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+            if contributor_action:
+                _apply_contributor_action(
+                    connection,
+                    report["contributor_id"],
+                    contributor_action,
+                    reviewer_note,
+                    report_id=report_id,
+                    admin_note=review.moderation_status,
+                )
+        return {
+            "report_id": report_id,
+            "moderation_status": review.moderation_status,
+            "contributor_action": contributor_action,
+            "love_bank_credits_awarded": (
+                JOURNALISM_CREDIT_PER_PUBLISHED_REPORT
+                if review.moderation_status == "VERIFIED_PUBLISHED"
+                else 0
+            ),
+            "notice": "Publishing credits are fixed engagement points for approved reports, not a payment or ad-click reward.",
+        }
+
+
+psephology_router = APIRouter(prefix=f"{API_PREFIX}/psephology")
+
+
+@psephology_router.post("/poll", status_code=201)
+async def submit_psephology_poll(
+    submission: PsephologyPollSubmission,
+    request: Request,
+) -> dict[str, Any]:
+    _enforce_public_limit("psephology_poll", request, limit=12)
+    if not submission.consent_confirmed:
+        raise HTTPException(status_code=422, detail="Confirm the voluntary survey notice before submitting")
+    preference = submission.preference.strip()
+    if preference.casefold() == "undecided":
+        preference = "UNDECIDED"
+    elif preference.upper() in PSEPHOLOGY_PARTIES:
+        preference = preference.upper()
+    if len(preference) < 1:
+        raise HTTPException(status_code=422, detail="Select a preference or mark yourself undecided")
+    if (submission.state_code is None) != (submission.lga_code is None):
+        raise HTTPException(status_code=422, detail="State and LGA must either both be selected or both omitted")
+    if submission.state_code and not submission.location_consent_confirmed:
+        raise HTTPException(status_code=422, detail="Explicit consent is required to include state and LGA")
+    with connect_database(DATABASE_PATH) as connection:
+        if submission.state_code:
+            valid_lga = connection.execute(
+                "SELECT 1 FROM lgas WHERE code = ? AND state_code = ? AND is_demo = 0",
+                (submission.lga_code, submission.state_code),
+            ).fetchone()
+            if not valid_lga:
+                raise HTTPException(status_code=422, detail="Select a valid state and LGA")
+        poll_id = secrets.token_hex(16)
+        now = datetime.now(timezone.utc).isoformat()
+        connection.execute(
+            """INSERT INTO psephology_polls
+               (poll_id, preference, voter_status, state_code, lga_code,
+                location_consent_confirmed, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                poll_id,
+                preference,
+                submission.voter_status,
+                submission.state_code,
+                submission.lga_code,
+                int(submission.location_consent_confirmed),
+                now,
+            ),
+        )
+    return {
+        "status": "recorded_anonymous_voluntary_response",
+        "poll_id": poll_id,
+        "notice": "No name, voter ID, or contact details were stored. This is not a scientific election poll.",
+    }
+
+
+@psephology_router.get("/summary")
+async def psephology_summary(
+    state_code: str | None = Query(default=None, max_length=32),
+    lga_code: str | None = Query(default=None, max_length=64),
+) -> dict[str, Any]:
+    if lga_code and not state_code:
+        raise HTTPException(status_code=422, detail="A state_code is required when filtering by LGA")
+    where: list[str] = []
+    parameters: list[str] = []
+    if state_code:
+        where.append("state_code = ?")
+        parameters.append(state_code)
+    if lga_code:
+        where.append("lga_code = ?")
+        parameters.append(lga_code)
+    query = "SELECT preference, voter_status FROM psephology_polls"
+    if where:
+        query += " WHERE " + " AND ".join(where)
+    with connect_database(DATABASE_PATH) as connection:
+        rows = connection.execute(query, parameters).fetchall()
+
+    voter_rows = [row for row in rows if row["voter_status"] != "OBSERVER"]
+    preference_counts: dict[str, int] = {}
+    status_counts = {
+        "REGISTERED_VOTER": 0,
+        "LIKELY_VOTER": 0,
+        "OBSERVER": 0,
+    }
+    weighted_counts: dict[str, float] = {}
+    undecided_count = 0
+    weighted_undecided = 0.0
+    for row in rows:
+        status_counts[row["voter_status"]] += 1
+    for row in voter_rows:
+        preference = row["preference"]
+        preference_counts[preference] = preference_counts.get(preference, 0) + 1
+        weight = PSEPHOLOGY_TURNOUT_WEIGHTS[row["voter_status"]]
+        if preference == "UNDECIDED":
+            undecided_count += 1
+            weighted_undecided += weight
+        else:
+            weighted_counts[preference] = weighted_counts.get(preference, 0.0) + weight
+
+    voter_count = len(voter_rows)
+    raw_shares = {
+        preference: round(count * 100 / voter_count, 2)
+        for preference, count in sorted(preference_counts.items())
+    } if voter_count else {}
+    decided_total = sum(count for preference, count in preference_counts.items() if preference != "UNDECIDED")
+    undecided_estimates: dict[str, Any] = {}
+    if decided_total:
+        for preference, count in sorted(preference_counts.items()):
+            if preference == "UNDECIDED":
+                continue
+            allocated = undecided_count * count / decided_total
+            undecided_estimates[preference] = {
+                "observed_count": count,
+                "allocated_undecided_count_estimate": round(allocated, 2),
+                "share_after_proportional_allocation_percent": round(
+                    (count + allocated) * 100 / voter_count, 2
+                ),
+            }
+
+    weighted_total = sum(weighted_counts.values()) + weighted_undecided
+    turnout_adjusted: dict[str, Any] = {}
+    if weighted_counts and weighted_total:
+        decided_weighted = sum(weighted_counts.values())
+        for preference, weighted_count in sorted(weighted_counts.items()):
+            allocation = (
+                weighted_undecided * weighted_count / decided_weighted
+                if decided_weighted
+                else 0.0
+            )
+            turnout_adjusted[preference] = {
+                "weighted_vote_estimate": round(weighted_count + allocation, 2),
+                "share_percent": round((weighted_count + allocation) * 100 / weighted_total, 2),
+            }
+    return {
+        "scope": {"state_code": state_code, "lga_code": lga_code},
+        "response_count": len(rows),
+        "voter_response_count": voter_count,
+        "observer_response_count": status_counts["OBSERVER"],
+        "voter_status_counts": status_counts,
+        "raw_preference_counts": dict(sorted(preference_counts.items())),
+        "raw_shares_percent": raw_shares,
+        "undecided_allocation_estimates": undecided_estimates,
+        "turnout_adjusted_projection": {
+            "shares": turnout_adjusted,
+            "turnout_weighted_respondent_estimate": round(weighted_total, 2),
+            "assumed_turnout_weights": dict(PSEPHOLOGY_TURNOUT_WEIGHTS),
+        },
+        "model": (
+            "Educational descriptive model only. Raw shares include undecided voter responses. "
+            "Undecideds are proportionally allocated to decided preferences; turnout projection "
+            "weights self-reported LIKELY_VOTER responses at 0.85 and REGISTERED_VOTER responses "
+            "at 0.65. OBSERVER responses are excluded. These assumptions are illustrative, not "
+            "calibrated forecasts or official results."
+        ),
+        "limitations": (
+            "Voluntary online responses are self-selected, may be duplicated, and are not a "
+            "representative probability sample. No personal voter file, identity, or demographic "
+            "data is collected."
+        ),
+    }
+
+
 @news_router.get("/posts")
 async def list_news_posts(
     limit: int = Query(default=30, ge=1, le=100),
@@ -1246,6 +2045,14 @@ async def news_earnings(
 ) -> dict[str, object]:
     require_token(NEWS_ADMIN_TOKEN, x_admin_token, "News admin")
     with connect_database(DATABASE_PATH) as connection:
+        contributor = connection.execute(
+            """SELECT account_status, revenue_sharing_eligible
+               FROM contributors WHERE contributor_id = ?""",
+            (creator_id,),
+        ).fetchone()
+        revenue_eligible = not (
+            contributor and not contributor["revenue_sharing_eligible"]
+        )
         totals = connection.execute(
             """SELECT
                   SUM(CASE WHEN m.event_type = 'impression' THEN 1 ELSE 0 END) AS impressions,
@@ -1267,6 +2074,9 @@ async def news_earnings(
             if post is None:
                 continue
             gross, creator_share, platform_share = _news_revenue(post["metrics"])
+            if not revenue_eligible:
+                creator_share = 0.0
+                platform_share = gross
             per_post.append({
                 "post_id": post["id"],
                 "title": post["title"],
@@ -1281,8 +2091,12 @@ async def news_earnings(
             "watch_seconds": int(totals["watch_seconds"] or 0),
         }
         gross, creator_share, platform_share = _news_revenue(metric_totals)
+        if not revenue_eligible:
+            creator_share = 0.0
+            platform_share = gross
         return {
             "creator_id": creator_id,
+            "revenue_sharing_eligible": revenue_eligible,
             "metrics": metric_totals,
             "estimated_gross_usd": gross,
             "creator_share_percent": 25,
@@ -1296,7 +2110,8 @@ async def news_earnings(
             },
             "ledger_notice": (
                 "Prototype estimate only. Events are public, unverified client metrics; "
-                "no ad network is connected and these figures are not payable earnings."
+                "no ad network is connected and these figures are not payable earnings. "
+                "Permanently banned contributors have revenue sharing frozen."
             ),
             "posts": per_post,
         }
@@ -1393,10 +2208,18 @@ app.add_middleware(
     allow_origins=["*"],
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Vigil-Gateway-Token"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Admin-Token",
+        "X-Vigil-Gateway-Token",
+    ],
 )
 app.include_router(router)
 app.include_router(news_router)
+app.include_router(journalism_router)
+app.include_router(admin_router)
+app.include_router(psephology_router)
 
 
 @app.get("/health")

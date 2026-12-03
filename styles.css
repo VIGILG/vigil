@@ -31,6 +31,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .brand { display: flex; align-items: center; gap: 10px; color: var(--forest); font-size: 15px; font-weight: 800; letter-spacing: .04em; }
 .brand small { display: block; margin-top: 2px; color: #78877f; font-size: 8px; letter-spacing: .15em; }
 .brand-symbol { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 10px; background: var(--forest); color: white; font-family: Georgia, serif; font-size: 21px; }
+.app-header .header-links { display: flex; flex: 0 1 auto; align-items: center; gap: 7px; }
+.app-header .header-links .button { min-height: 34px; padding: 0 9px; font-size: 9px; white-space: nowrap; }
 .header-status { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); font-size: 11px; }
 .connection-dot { width: 8px; height: 8px; border-radius: 50%; background: #d29d40; }
 .connection-dot.is-online { background: #3a9066; }
@@ -193,10 +195,17 @@ code { border-radius: 3px; background: #f0f2ef; font-size: 9px; }
 .privacy-screen.is-duress .privacy-lock-mark { display: none; }
 
 @media (max-width: 780px) {
-  .app-header { height: 58px; padding: 0 13px; }
+  .app-header { height: 58px; gap: 7px; padding: 0 9px; }
+  .app-header .header-links { gap: 4px; }
+  .app-header .header-links .button { max-width: 78px; padding: 0 6px; font-size: 8px; line-height: 1.15; white-space: normal; text-align: center; }
   .brand { font-size: 13px; }
   .brand-symbol { width: 31px; height: 31px; }
-  .header-status { gap: 6px; font-size: 9px; }
+  .header-status { gap: 6px; font-size: 9px;   }
+  @media (max-width: 520px) {
+    .header-status { display: none; }
+    .app-header .header-links { margin-left: auto; }
+    .app-header .header-links .button { max-width: 72px; min-height: 34px; }
+  }
   .icon-button { width: 34px; height: 34px; }
   .app-layout { display: block; min-height: calc(100vh - 58px); padding: 13px 12px 92px; }
   .side-panel { display: none; }

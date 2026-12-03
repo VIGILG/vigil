@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#193a36">
+    <meta name="description" content="An educational, transparent guide to election polling and forecasting.">
+    <title>VIGIL — Forecasting &amp; Psephology</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="news.css">
+    <link rel="stylesheet" href="psephology.css">
+    <script src="psephology.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#psephology-main">Skip to forecasting lab</a>
+    <header class="news-header">
+      <a class="brand" href="index.html" aria-label="VIGIL observer console">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span>VIGIL <small>FORECASTING LAB</small></span>
+      </a>
+      <nav class="header-links" aria-label="VIGIL sections">
+        <a class="header-link" href="index.html">Observer console</a>
+        <a class="header-link" href="news.html">News &amp; community</a>
+        <span id="pseph-api-status" class="api-status" role="status">Connecting…</span>
+      </nav>
+    </header>
+
+    <main id="psephology-main" class="page-shell">
+      <section class="intro-panel pseph-hero">
+        <p class="eyebrow">ELECTION FORECASTING &amp; PSEPHOLOGY LAB</p>
+        <h1>Understand the model.<br><span>Question the forecast.</span></h1>
+        <p>Explore how survey design, turnout assumptions, and uncertainty shape election estimates. This educational prototype is not an official poll, an election result, or a representative forecast.</p>
+        <div class="truth-strip"><span class="status-dot" aria-hidden="true"></span><strong>Voluntary responses are self-selected and non-representative.</strong></div>
+      </section>
+
+      <section class="methodology-grid" aria-label="Forecasting methodology">
+        <article class="method-card">
+          <p class="eyebrow">01 · VOTER-FILE MODELING</p>
+          <h2>Aggregate patterns, not personal targeting</h2>
+          <p>Researchers may compare aggregate registered-voter counts, past turnout, and location-level characteristics to understand where uncertainty is concentrated. Those population totals are not the same as a preference poll.</p>
+          <p class="method-caution"><strong>Privacy boundary:</strong> VIGIL does not collect voter files, names, voter IDs, demographics, or individual-level political profiles, and this lab does not build microtargeting audiences.</p>
+        </article>
+        <article class="method-card">
+          <p class="eyebrow">02 · VOLUNTARY POLLING</p>
+          <h2>Handle undecided responses openly</h2>
+          <p>A voluntary poll asks people to share a preference or choose “Undecided.” Analysts can publish the undecided share as-is or show an illustrative allocation among decided respondents. Proportional allocation is an assumption—not evidence that undecided people will vote like decided people.</p>
+          <p><strong>Registered voters</strong> are on a voter register; <strong>likely voters</strong> are respondents assessed as more likely to turn out. This prototype uses only self-reported categories and cannot verify either status.</p>
+        </article>
+        <article class="method-card">
+          <p class="eyebrow">03 · TURNOUT MODELING</p>
+          <h2>Preferences are not votes cast</h2>
+          <p>Turnout can shift the result even when stated preferences stay constant. The example readout weights self-reported likely-voter responses differently from registered-voter responses. Its weights are visible, illustrative settings—not a Nigeria-specific turnout estimate.</p>
+          <p>Always report sample size, uncertainty, field dates, weighting choices, missing groups, and the difference between a modeled projection and an official count.</p>
+        </article>
+      </section>
+
+      <section class="methods-reference" aria-labelledby="methods-heading">
+        <div>
+          <p class="eyebrow">COMMON APPROACHES</p>
+          <h2 id="methods-heading">Different models answer different questions</h2>
+        </div>
+        <ul>
+          <li><strong>Polling aggregation:</strong> combines surveys while accounting for dates, quality, and overlap.</li>
+          <li><strong>Fundamentals / structural models:</strong> use broad historical and contextual indicators; their conclusions depend on data and assumptions.</li>
+          <li><strong>Bayesian state-space models:</strong> estimate changing support over time while expressing uncertainty.</li>
+          <li><strong>Precinct and MRP models:</strong> estimate geographic or subgroup patterns; they require careful validation and can amplify bias when inputs are weak.</li>
+        </ul>
+      </section>
+
+      <div class="psephology-layout">
+        <section class="survey-card" aria-labelledby="survey-heading">
+          <p class="eyebrow">OPTIONAL · ANONYMOUS RESPONSE</p>
+          <h2 id="survey-heading">Voter intention &amp; turnout survey</h2>
+          <p class="survey-intro">No name, voter number, phone, email, or precise location is requested. Anonymous response rows are stored without direct identifiers and contribute to aggregate displays. Responses are voluntary and should not be treated as representative.</p>
+          <form id="psephology-survey" class="journalism-form">
+            <label for="survey-preference">Current preference</label>
+            <select id="survey-preference" required>
+              <option value="UNDECIDED">Undecided / prefer not to say</option>
+              <option value="APC">APC</option>
+              <option value="LP">LP</option>
+              <option value="PDP">PDP</option>
+              <option value="NDC">NDC</option>
+              <option value="ADC">ADC</option>
+              <option value="APM">APM</option>
+              <option value="PRP">PRP</option>
+              <option value="SDP">SDP</option>
+              <option value="OTH">Other party / candidate</option>
+            </select>
+            <label for="survey-other-preference">Optional party/candidate label if “Other” was selected</label>
+            <input id="survey-other-preference" maxlength="80" autocomplete="off" disabled>
+            <label for="survey-voter-status">Self-reported status</label>
+            <select id="survey-voter-status" required>
+              <option value="REGISTERED_VOTER">Registered voter</option>
+              <option value="LIKELY_VOTER">Likely voter</option>
+              <option value="OBSERVER">Observer / not responding as a voter</option>
+            </select>
+            <label for="survey-state">Optional area (state-level)</label>
+            <select id="survey-state"><option value="">Do not include a location</option></select>
+            <label for="survey-lga">Optional LGA <span>Choose an LGA only if you choose a state.</span></label>
+            <select id="survey-lga" disabled><option value="">Choose a state first</option></select>
+            <label id="survey-location-consent-wrap" class="checkbox-label" for="survey-location-consent" hidden>
+              <input id="survey-location-consent" type="checkbox">
+              I consent to including the selected state and LGA in my anonymous survey response.
+            </label>
+            <label class="checkbox-label" for="survey-consent">
+              <input id="survey-consent" type="checkbox" required>
+              I understand this is voluntary, non-representative, and not an official poll.
+            </label>
+            <button id="submit-survey" class="button button-primary" type="submit">Submit anonymous response</button>
+            <p id="survey-status" class="form-status" role="status"></p>
+          </form>
+        </section>
+
+        <section class="model-card" aria-labelledby="model-heading">
+          <div class="feed-heading">
+            <div><p class="eyebrow">TRANSPARENT MODEL READOUT</p><h2 id="model-heading">Voluntary response summary</h2></div>
+            <button id="refresh-model" class="button button-outline" type="button">Refresh</button>
+          </div>
+          <label for="model-state">Filter by state</label>
+          <select id="model-state"><option value="">All locations</option></select>
+          <label for="model-lga">Filter by LGA</label>
+          <select id="model-lga" disabled><option value="">All LGAs</option></select>
+          <div class="model-counts">
+            <div><span>Total responses</span><strong id="model-total">—</strong></div>
+            <div><span>Voter responses</span><strong id="model-voters">—</strong></div>
+            <div><span>Observer responses</span><strong id="model-observers">—</strong></div>
+          </div>
+          <h3>Raw share (voters only)</h3>
+          <div id="raw-share-chart" class="share-chart" aria-live="polite"></div>
+          <h3>Turnout-adjusted illustration</h3>
+          <div id="turnout-share-chart" class="share-chart"></div>
+          <details class="model-assumptions">
+            <summary>Read model assumptions and limitations</summary>
+            <p id="model-description">Load the summary to display assumptions.</p>
+            <p id="model-limitations"></p>
+            <p id="model-weights"></p>
+          </details>
+          <p id="model-status" class="form-status" role="status"></p>
+        </section>
+      </div>
+      <p class="psephology-footer">VIGIL educational prototype · Survey results are descriptive responses, not a scientific poll, forecast, or official result. Do not use this model to target individuals or make safety-critical decisions.</p>
+    </main>
+  </body>
+</html>
