@@ -71,6 +71,7 @@ class HybridRow(dict):
 
 
 def _hybrid_row(cursor: Any) -> Any:
+    if not cursor.description: return lambda values: values
     columns = [column.name for column in cursor.description]
     return lambda values: HybridRow(zip(columns, values))
 
