@@ -109,7 +109,8 @@ class PostgresConnection:
         return self._connection.execute(_qmark_to_format(query), parameters)
 
     def executemany(self, query: str, parameters: Iterable[Iterable[Any]]) -> Any:
-        return self._connection.executemany(_qmark_to_format(query), parameters)
+        with self._connection.cursor() as cur:
+            return cur.executemany(_qmark_to_format(query), parameters)
 
     def commit(self) -> None:
         self._connection.commit()
