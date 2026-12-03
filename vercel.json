@@ -1,7 +1,0 @@
-﻿{
-  "rewrites": [
-    { "source": "/:lang([a-z]{2})", "destination": "/index.html" },
-    { "source": "/:lang([a-z]{2})/", "destination": "/index.html" },
-    { "source": "/:lang([a-z]{2})/:path*", "destination": "/:path*" }
-  ]
-}

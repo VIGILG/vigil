@@ -38,8 +38,8 @@
   const ALL_ITEMS = GROUPS.flatMap(([g, items]) => items.map(([code, label]) => ({ group: g, code, label })));
 
   function detectInitialLang() {
-    const pathMatch = location.pathname.match(/^\/([a-z]{2}(?:-[A-Z]{2})?)(?:\/|$)/);
-    if (pathMatch && ALL_ITEMS.some((i) => i.code === pathMatch[1])) return pathMatch[1];
+    const pathMatch = new URLSearchParams(location.search).get('lang');
+    if (pathMatch && ALL_ITEMS.some((i) => i.code === pathMatch)) return pathMatch;
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved && ALL_ITEMS.some((i) => i.code === saved)) return saved;
     return "en";
