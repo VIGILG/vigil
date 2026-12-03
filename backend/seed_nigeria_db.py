@@ -249,6 +249,12 @@ def _migrate_demo_columns(connection: Any, postgres: bool = False) -> None:
             "ALTER TABLE psephology_polls ADD COLUMN location_consent_confirmed "
             "INTEGER NOT NULL DEFAULT 0 CHECK (location_consent_confirmed IN (0, 1))"
         )
+    report_columns = _table_columns(connection, "citizen_reports", postgres)
+    if "country_code" not in report_columns:
+        connection.execute(
+            "ALTER TABLE citizen_reports ADD COLUMN country_code "
+            "TEXT NOT NULL DEFAULT 'NG' CHECK (length(country_code) = 2)"
+        )
     alert_columns = _table_columns(connection, "security_alerts", postgres)
     if "auth_status" not in alert_columns:
         connection.execute(

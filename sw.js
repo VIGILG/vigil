@@ -1,16 +1,22 @@
 "use strict";
 
-const CACHE_NAME = "vigil-observer-shell-v5";
+const CACHE_NAME = "vigil-observer-shell-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
+  "./translator.css",
+  "./translator.js",
   "./app.js",
   "./manifest.json",
   "./favicon.svg",
+  "./countries.json",
   "./news.html",
   "./news.css",
   "./news.js",
+  "./admin.html",
+  "./admin.css",
+  "./admin.js",
   "./psephology.html",
   "./psephology.css",
   "./psephology.js",

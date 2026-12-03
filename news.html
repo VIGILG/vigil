@@ -9,21 +9,28 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="news.css">
+    <link rel="stylesheet" href="translator.css">
+    <script src="translator.js" defer></script>
     <script src="news.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#news-main">Skip to news feed</a>
+    <section class="language-bar" aria-label="Language and translation tools">
+      <label for="vigil-language" data-i18n="language.label">Language &amp; AI translation</label>
+      <select id="vigil-language" aria-label="Choose interface language"></select>
+      <button id="vigil-translate-page" class="button button-outline" type="button" data-i18n="translate.page">Translate full page</button>
+      <span id="vigil-language-status" role="status">Offline labels are provisional; full-page translation is optional and online.</span>
+    </section>
     <header class="news-header">
       <a class="brand" href="news.html" aria-label="VIGIL News home">
         <span class="brand-mark" aria-hidden="true">V</span>
         <span>VIGIL <small>NEWS & COMMUNITY</small></span>
       </a>
       <div class="header-links">
-        <a class="header-link" id="observer-nav" href="index.html">Observer console</a>
-        <a class="header-link" id="psephology-nav" href="psephology.html">Forecasting &amp; Psephology</a>
+        <a class="header-link" id="observer-nav" href="index.html" data-i18n="nav.observer">Observer console</a>
+        <a class="header-link" id="psephology-nav" href="psephology.html" data-i18n="nav.psephology">Forecasting &amp; Psephology</a>
         <span class="api-status" id="api-status" role="status">Connecting…</span>
-        <button class="button button-outline" id="open-moderation" type="button">Admin review</button>
-        <button class="button button-primary" id="open-composer" type="button">Create post</button>
+        <button class="button button-primary" id="open-composer" type="button" data-i18n="journalism.create">Create post</button>
       </div>
     </header>
 
@@ -58,8 +65,8 @@
               <form id="contributor-register-form" class="journalism-form">
                 <label for="contributor-display-name">Display name</label>
                 <input id="contributor-display-name" name="display_name" minlength="2" maxlength="80" required>
-                <label for="contributor-country-code">Country code (ISO 3166-1 alpha-2)</label>
-                <input id="contributor-country-code" name="country_code" value="NG" pattern="[A-Za-z]{2}" maxlength="2" required>
+                <label for="contributor-country-code">Country</label>
+                <select id="contributor-country-code" name="country_code" required></select>
                 <button class="button button-primary" id="register-contributor" type="submit">Create contributor ID</button>
                 <p id="contributor-register-status" class="form-status" role="status"></p>
               </form>
@@ -90,7 +97,7 @@
               <div class="form-grid">
                 <div>
                   <label for="report-country">Country</label>
-                  <input id="report-country" name="country_name" value="Nigeria" maxlength="100" required>
+                  <select id="report-country" name="country_code" required></select>
                 </div>
                 <div>
                   <label for="report-location">Location label (optional)</label>
@@ -117,7 +124,7 @@
                 <input id="report-metadata-consent" type="checkbox" required>
                 I understand that browser/device metadata and the selected file timestamp are sent to moderators. GPS is included only if I separately opt in above.
               </label>
-              <button class="button button-primary" id="submit-citizen-report" type="submit">Submit privately for review</button>
+              <button class="button button-primary" id="submit-citizen-report" type="submit" data-i18n="journalism.submitReview">Submit privately for review</button>
               <p id="citizen-report-status" class="form-status" role="status"></p>
               <p class="rate-note">Submissions need a connection. GPS is optional and requires permission. The submission time uses the browser clock; browser platform, language, timezone, file timestamp, and a media hash are sent to moderators. EXIF is not extracted or independently validated. Hashes do not prove when, where, or by whom media was created.</p>
             </form>
@@ -125,20 +132,17 @@
 
           <section class="published-journalism" aria-labelledby="published-journalism-heading">
             <div class="feed-heading">
-              <div><p class="eyebrow">HUMAN REVIEWED</p><h2 id="published-journalism-heading">Verified citizen reports</h2></div>
+              <div><p class="eyebrow">HUMAN REVIEWED</p><h2 id="published-journalism-heading" data-i18n="journalism.verified">Verified citizen reports</h2></div>
               <button class="button button-outline" id="refresh-journalism" type="button">Refresh reports</button>
             </div>
+            <label class="published-country-filter" for="published-country-filter">Filter reports by country
+              <select id="published-country-filter"><option value="">All countries</option></select>
+            </label>
             <p class="page-notice">Only reports explicitly approved by a moderator are shown. “Verified” refers to this review workflow, not a guarantee of absolute truth.</p>
             <div id="journalism-feed" class="feed-list" aria-live="polite"></div>
             <p id="journalism-feed-status" class="feed-message" role="status"></p>
           </section>
         </div>
-        <aside class="journalism-admin-entry">
-          <p class="eyebrow">HUMAN MODERATION</p>
-          <h2>Pending reports stay private</h2>
-          <p>Administrators review provenance, safety, and copyright before a report can be published or earn a contributor credit.</p>
-          <button class="button button-outline" id="open-moderation-secondary" type="button">Open moderation drawer</button>
-        </aside>
       </section>
 
       <div class="news-layout">
@@ -151,7 +155,15 @@
               </div>
               <button class="button button-outline" id="refresh-verified-feeds" type="button">Refresh headlines</button>
             </div>
-            <p class="page-notice">Headlines link directly to BBC Africa, Al Jazeera, Premium Times, Channels TV, and Punch Nigeria. Publisher inclusion is not independent fact-checking.</p>
+            <p class="page-notice">Headlines link directly to BBC, Al Jazeera, France 24, Deutsche Welle, Premium Times, and Channels TV. Publisher inclusion is not independent fact-checking.</p>
+            <div class="feed-filter-row">
+              <label for="rss-region-filter">Region
+                <select id="rss-region-filter"><option value="">All regions</option></select>
+              </label>
+              <label for="rss-country-filter">Country
+                <select id="rss-country-filter"><option value="">All countries</option></select>
+              </label>
+            </div>
             <div id="verified-feed-list" class="verified-feed-list" aria-live="polite"></div>
             <p class="feed-message" id="verified-feed-status" role="status">Loading publisher headlines…</p>
           </section>
@@ -236,44 +248,6 @@
         </div>
         <p id="post-form-status" class="form-status" role="status"></p>
       </form>
-    </dialog>
-
-    <dialog id="moderation-dialog" class="modal moderation-modal">
-      <div class="modal-heading">
-        <div><p class="eyebrow">ADMIN ONLY · SERVER TOKEN REQUIRED</p><h2>Verification &amp; moderation</h2></div>
-        <button class="icon-close" id="close-moderation" type="button" aria-label="Close">×</button>
-      </div>
-      <p class="modal-notice">The admin token is sent only to the API in an HTTPS request and held in session memory for this page. Never paste it into public devices or shared screenshots.</p>
-      <form id="moderation-unlock-form" class="journalism-form">
-        <label for="moderation-token">VIGIL_NEWS_ADMIN_TOKEN</label>
-        <input id="moderation-token" type="password" autocomplete="current-password" maxlength="512" required>
-        <button class="button button-primary" type="submit">Unlock pending queue</button>
-      </form>
-      <p id="moderation-status" class="form-status" role="status"></p>
-      <div id="moderation-contributor-tools" class="moderation-tools" hidden>
-        <h3>Contributor account action</h3>
-        <form id="moderation-contributor-form" class="journalism-form">
-          <label for="moderation-contributor-id">Contributor ID</label>
-          <input id="moderation-contributor-id" pattern="[A-Za-z0-9_-]+" maxlength="64" required>
-          <label for="moderation-contributor-action">Action</label>
-          <select id="moderation-contributor-action">
-            <option value="WARN">Warn</option>
-            <option value="SUSPEND">Suspend</option>
-            <option value="BAN">Permanently ban</option>
-            <option value="RESTORE">Restore</option>
-          </select>
-          <label for="moderation-contributor-reason">Reason (logged)</label>
-          <textarea id="moderation-contributor-reason" minlength="3" maxlength="1000" required></textarea>
-          <label class="checkbox-label" for="restore-revenue-eligibility">
-            <input id="restore-revenue-eligibility" type="checkbox">
-            Explicitly restore revenue eligibility after a review (unchecked keeps it frozen).
-          </label>
-          <button class="button button-outline" type="submit">Apply account action</button>
-        </form>
-      </div>
-      <section id="moderation-queue-panel" aria-label="Pending journalism reports">
-        <div id="moderation-queue" class="moderation-queue"></div>
-      </section>
     </dialog>
 
     <dialog id="post-detail-dialog" class="modal detail-modal">

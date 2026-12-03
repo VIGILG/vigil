@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="theme-color" content="#193a36">
+    <meta name="description" content="Private VIGIL contributor moderation workspace.">
+    <title>VIGIL — Private Moderation</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="news.css">
+    <link rel="stylesheet" href="translator.css">
+    <link rel="stylesheet" href="admin.css">
+    <script src="translator.js" defer></script>
+    <script src="admin.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#admin-main">Skip to moderation workspace</a>
+    <section class="language-bar" aria-label="Language and translation tools">
+      <label for="vigil-language" data-i18n="language.label">Language &amp; AI Translation</label>
+      <select id="vigil-language" aria-label="Choose interface language"></select>
+      <button id="vigil-translate-page" class="button button-outline" type="button" data-i18n="translate.page">Translate full page</button>
+      <span id="vigil-language-status" role="status">Offline labels are provisional; full-page translation is optional and online.</span>
+    </section>
+    <header class="news-header admin-header">
+      <a class="brand" href="news.html" aria-label="VIGIL public news page">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span>VIGIL <small>PRIVATE MODERATION</small></span>
+      </a>
+      <div class="header-links">
+        <span class="api-status" id="admin-api-status" role="status">Not authenticated</span>
+        <button id="admin-sign-out" class="button button-outline" type="button" hidden>Sign out</button>
+      </div>
+    </header>
+
+    <main id="admin-main" class="page-shell admin-shell">
+      <section class="intro-panel">
+        <p class="eyebrow">PRIVATE WORKSPACE · API AUTHENTICATION REQUIRED</p>
+        <h1>Review with care.<br><span>Publish only after human verification.</span></h1>
+        <p>Pending media and capture metadata are sensitive. Use this workspace on a trusted device over HTTPS. The page itself is not a security boundary; all moderation APIs enforce the admin token on the server.</p>
+        <p class="admin-api-destination">Admin API destination: <code id="admin-api-target">Loading configuration…</code></p>
+      </section>
+
+      <section id="admin-login-panel" class="admin-panel" aria-labelledby="admin-login-heading">
+        <h2 id="admin-login-heading">Administrator sign-in</h2>
+        <p class="admin-notice">Your token is stored in this tab’s sessionStorage only and sent to the backend for each protected request. Closing the tab clears the session. Do not use shared devices.</p>
+        <form id="admin-login-form" class="journalism-form">
+          <label for="admin-token">VIGIL_NEWS_ADMIN_TOKEN</label>
+          <input id="admin-token" type="password" maxlength="512" autocomplete="current-password" required>
+          <button id="admin-sign-in" class="button button-primary" type="submit">Authenticate &amp; load pending queue</button>
+        </form>
+        <p id="admin-login-status" class="form-status" role="status"></p>
+      </section>
+
+      <section id="admin-workspace" hidden>
+        <section class="admin-panel">
+          <div class="feed-heading">
+            <div><p class="eyebrow">PENDING CITIZEN JOURNALISM</p><h2>Human verification queue</h2></div>
+            <button id="admin-refresh-queue" class="button button-outline" type="button">Refresh queue</button>
+          </div>
+          <p class="admin-notice">Inspect source context, rights, media and capture metadata. A browser-supplied timestamp, location, label, or hash is evidence for review—not proof of authenticity.</p>
+          <p id="admin-action-status" class="form-status" role="status"></p>
+          <div id="admin-queue" class="moderation-queue"></div>
+        </section>
+
+        <section class="admin-panel contributor-admin-panel">
+          <p class="eyebrow">ACCOUNT MODERATION</p>
+          <h2>Warn, suspend, ban, or restore a contributor</h2>
+          <form id="admin-contributor-form" class="journalism-form">
+            <label for="admin-contributor-id">Contributor ID</label>
+            <input id="admin-contributor-id" pattern="[A-Za-z0-9_-]+" maxlength="64" required>
+            <label for="admin-contributor-action">Action</label>
+            <select id="admin-contributor-action">
+              <option value="WARN">Warn</option>
+              <option value="SUSPEND">Suspend</option>
+              <option value="BAN">Permanently ban</option>
+              <option value="RESTORE">Restore</option>
+            </select>
+            <label for="admin-contributor-reason">Reason (logged in moderation history)</label>
+            <textarea id="admin-contributor-reason" minlength="3" maxlength="1000" required></textarea>
+            <label class="checkbox-label" for="admin-restore-revenue">
+              <input id="admin-restore-revenue" type="checkbox">
+              Explicitly restore revenue eligibility (only after a separate review).
+            </label>
+            <button class="button button-outline" type="submit">Apply account action</button>
+          </form>
+        </section>
+      </section>
+      <footer class="news-footer">Private moderation workspace · No public navigation link is provided. Keep admin credentials private and rotate them if exposed.</footer>
+    </main>
+  </body>
+</html>

@@ -10,18 +10,26 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="news.css">
     <link rel="stylesheet" href="psephology.css">
+    <link rel="stylesheet" href="translator.css">
+    <script src="translator.js" defer></script>
     <script src="psephology.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#psephology-main">Skip to forecasting lab</a>
+    <section class="language-bar" aria-label="Language and translation tools">
+      <label for="vigil-language" data-i18n="language.label">Language &amp; AI translation</label>
+      <select id="vigil-language" aria-label="Choose interface language"></select>
+      <button id="vigil-translate-page" class="button button-outline" type="button" data-i18n="translate.page">Translate full page</button>
+      <span id="vigil-language-status" role="status">Offline labels are provisional; full-page translation is optional and online.</span>
+    </section>
     <header class="news-header">
       <a class="brand" href="index.html" aria-label="VIGIL observer console">
         <span class="brand-mark" aria-hidden="true">V</span>
         <span>VIGIL <small>FORECASTING LAB</small></span>
       </a>
       <nav class="header-links" aria-label="VIGIL sections">
-        <a class="header-link" href="index.html">Observer console</a>
-        <a class="header-link" href="news.html">News &amp; community</a>
+        <a class="header-link" href="index.html" data-i18n="nav.observer">Observer console</a>
+        <a class="header-link" href="news.html" data-i18n="nav.news">News &amp; community</a>
         <span id="pseph-api-status" class="api-status" role="status">Connecting…</span>
       </nav>
     </header>

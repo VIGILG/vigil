@@ -9,18 +9,26 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="translator.css">
+    <script src="translator.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#app-main">Skip to app</a>
+    <section class="language-bar" aria-label="Language and translation tools">
+      <label for="vigil-language" data-i18n="language.label">Language &amp; AI translation</label>
+      <select id="vigil-language" aria-label="Choose interface language"></select>
+      <button id="vigil-translate-page" class="button button-outline" type="button" data-i18n="translate.page">Translate full page</button>
+      <span id="vigil-language-status" role="status">Offline labels are provisional; full-page translation is optional and online.</span>
+    </section>
     <header class="app-header">
       <a class="brand" href="#" aria-label="VIGIL observer console">
         <span class="brand-symbol" aria-hidden="true">V</span>
         <span>VIGIL <small>OBSERVER CONSOLE</small></span>
       </a>
       <nav class="header-links" aria-label="VIGIL sections">
-        <a class="button button-secondary" href="news.html">News hub</a>
-        <a class="button button-secondary" href="psephology.html">Forecasting &amp; Psephology</a>
+        <a class="button button-secondary" href="news.html" data-i18n="nav.news">News hub</a>
+        <a class="button button-secondary" href="psephology.html" data-i18n="nav.psephology">Forecasting &amp; Psephology</a>
       </nav>
       <div class="header-status">
         <span id="connection-indicator" class="connection-dot" aria-hidden="true"></span>
@@ -39,13 +47,13 @@
         </div>
         <nav class="side-nav" aria-label="Main navigation">
           <button type="button" class="nav-item is-active" data-tab="submit">
-            <span class="nav-icon" aria-hidden="true">▤</span><span>Submit result</span>
+            <span class="nav-icon" aria-hidden="true">▤</span><span data-i18n="nav.submit">Submit result</span>
           </button>
           <button type="button" class="nav-item" data-tab="sos">
-            <span class="nav-icon" aria-hidden="true">!</span><span>Security alert</span><span class="nav-count" id="sos-nav-count">0</span>
+            <span class="nav-icon" aria-hidden="true">!</span><span data-i18n="nav.security">Security alert</span><span class="nav-count" id="sos-nav-count">0</span>
           </button>
           <button type="button" class="nav-item" data-tab="dashboard">
-            <span class="nav-icon" aria-hidden="true">▥</span><span>Live dashboard</span>
+            <span class="nav-icon" aria-hidden="true">▥</span><span data-i18n="nav.dashboard">Live dashboard</span>
           </button>
         </nav>
         <div class="side-privacy">
@@ -169,11 +177,11 @@
 
         <section class="view-panel" id="view-sos" data-view="sos" hidden>
           <div class="page-heading">
-            <div><p class="eyebrow">YEAR-ROUND COMMUNITY SAFETY</p><h1>Security alert</h1><p class="subheading">Report urgent safety concerns during elections and throughout the year.</p></div>
+            <div><p class="eyebrow">YEAR-ROUND COMMUNITY SAFETY</p><h1 data-i18n="nav.security">Security alert</h1><p class="subheading">Report urgent safety concerns during elections and throughout the year.</p></div>
           </div>
           <div class="notice notice-danger">
             <span aria-hidden="true">!</span>
-            <p><strong>Not an emergency service.</strong> This app does not dispatch responders. If you are in immediate danger, call your local emergency line when safe; contacts you save remain on this device.</p>
+            <p><strong data-i18n="safety.first">Safety first</strong> · <strong>Not an emergency service.</strong> This app does not dispatch responders. If you are in immediate danger, call your local emergency line when safe; contacts you save remain on this device.</p>
           </div>
           <section class="form-card sos-card">
             <label>Threat type
@@ -193,7 +201,7 @@
             <label class="consent-row"><input id="sos-location-consent" type="checkbox" checked> Include my current location (requested when you prepare an alert; shared only in this alert)</label>
             <button type="button" class="panic-button" id="panic-button">
               <span class="panic-mark" aria-hidden="true">!</span>
-              <span><strong>Prepare security alert</strong><small>One more confirmation before sending</small></span>
+              <span><strong data-i18n="sos.emergency">Emergency SOS</strong><small>One more confirmation before sending</small></span>
             </button>
             <p class="sos-note">Alerts may be unverified and are rate-limited. Nearby warning queueing requires an authenticated observer, shared GPS, and opted-in devices 8–15 km away; a queued warning is not confirmed delivery or emergency dispatch. Use Settings to save trusted contacts or call 112 where available.</p>
           </section>
@@ -202,8 +210,8 @@
             <p id="sos-detail"></p>
             <p class="sos-map-detail" id="sos-map-detail"></p>
             <div class="inline-actions safety-actions">
-              <button class="button button-danger" type="button" id="share-sos-alert">Share alert</button>
-              <a class="button button-secondary emergency-call" href="tel:112">Call 112 / Emergency Line</a>
+              <button class="button button-danger" type="button" id="share-sos-alert" data-i18n="sos.share">Share alert</button>
+              <a class="button button-secondary emergency-call" href="tel:112" data-i18n="sos.call">Call 112 / Emergency Line</a>
             </div>
             <label for="sos-sms-output">Machine-coded SMS · each segment is at most 160 characters</label>
             <textarea id="sos-sms-output" rows="3" readonly></textarea>
@@ -217,7 +225,7 @@
 
         <section class="view-panel" id="view-dashboard" data-view="dashboard" hidden>
           <div class="page-heading">
-            <div><p class="eyebrow">COLLATION OVERVIEW</p><h1>Live dashboard</h1><p class="subheading">Reports are observations, not official results.</p></div>
+            <div><p class="eyebrow">COLLATION OVERVIEW</p><h1 data-i18n="nav.dashboard">Live dashboard</h1><p class="subheading">Reports are observations, not official results.</p></div>
             <button class="button button-secondary" type="button" id="refresh-dashboard">Refresh</button>
           </div>
           <div class="notice notice-caution" id="dashboard-notice"><span aria-hidden="true">i</span><p>Totals include unverified submissions. Sample fallback figures are fictional and must not inform real-world decisions.</p></div>
@@ -236,9 +244,9 @@
     </div>
 
     <nav class="bottom-nav" aria-label="App tabs">
-      <button type="button" class="bottom-nav-item is-active" data-tab="submit"><span aria-hidden="true">▤</span><small>Submit</small></button>
-      <button type="button" class="bottom-nav-item" data-tab="sos"><span aria-hidden="true">!</span><small>Safety</small></button>
-      <button type="button" class="bottom-nav-item" data-tab="dashboard"><span aria-hidden="true">▥</span><small>Dashboard</small></button>
+      <button type="button" class="bottom-nav-item is-active" data-tab="submit"><span aria-hidden="true">▤</span><small data-i18n="nav.submit">Submit</small></button>
+      <button type="button" class="bottom-nav-item" data-tab="sos"><span aria-hidden="true">!</span><small data-i18n="nav.security">Safety</small></button>
+      <button type="button" class="bottom-nav-item" data-tab="dashboard"><span aria-hidden="true">▥</span><small data-i18n="nav.dashboard">Dashboard</small></button>
     </nav>
 
     <dialog id="settings-dialog" class="modal">
@@ -262,7 +270,7 @@
         <input id="trusted-contact-2" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="+2348012345678">
         <label for="trusted-contact-3">Trusted contact 3</label>
         <input id="trusted-contact-3" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="+2348012345678">
-        <div class="inline-actions"><button class="button button-secondary" type="button" id="save-contacts">Save contacts</button><a class="button button-danger emergency-call" href="tel:112">Call 112 / Emergency Line</a></div>
+        <div class="inline-actions"><button class="button button-secondary" type="button" id="save-contacts">Save contacts</button><a class="button button-danger emergency-call" href="tel:112" data-i18n="sos.call">Call 112 / Emergency Line</a></div>
         <div id="saved-contact-actions" class="saved-contact-actions" aria-live="polite"></div>
       </section>
       <div class="modal-actions"><button class="button button-secondary" type="button" id="test-api">Test connection</button><button class="button button-primary" type="button" id="save-settings">Save settings</button></div>

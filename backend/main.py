@@ -86,6 +86,8 @@ RSS_MAX_BYTES = 2 * 1024 * 1024
 RSS_ITEM_LIMIT = 12
 JOURNALISM_MEDIA_MAX_BYTES = 8 * 1024 * 1024
 JOURNALISM_CREDIT_PER_PUBLISHED_REPORT = 1
+COUNTRY_DATA_PATH = Path(__file__).resolve().parent.parent / "countries.json"
+COUNTRY_CODES = frozenset(json.loads(COUNTRY_DATA_PATH.read_text(encoding="utf-8"))["codes"])
 PSEPHOLOGY_TURNOUT_WEIGHTS = {
     "REGISTERED_VOTER": 0.65,
     "LIKELY_VOTER": 0.85,
@@ -97,26 +99,57 @@ RSS_SOURCES = (
         "name": "BBC Africa",
         "feed_url": "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
         "hosts": {"feeds.bbci.co.uk", "bbc.com", "bbc.co.uk"},
+        "region": "africa",
+        "country_codes": [],
+    },
+    {
+        "name": "BBC World",
+        "feed_url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "hosts": {"feeds.bbci.co.uk", "bbc.com", "bbc.co.uk"},
+        "region": "global",
+        "country_codes": [],
     },
     {
         "name": "Al Jazeera",
         "feed_url": "https://www.aljazeera.com/xml/rss/all.xml",
         "hosts": {"aljazeera.com", "www.aljazeera.com"},
+        "region": "global",
+        "country_codes": [],
+    },
+    {
+        "name": "France 24",
+        "feed_url": "https://www.france24.com/en/rss",
+        "hosts": {"france24.com", "www.france24.com"},
+        "region": "europe",
+        "country_codes": ["FR"],
+    },
+    {
+        "name": "Deutsche Welle",
+        "feed_url": "https://rss.dw.com/rdf/rss-en-all",
+        "hosts": {"dw.com", "www.dw.com", "rss.dw.com"},
+        "region": "europe",
+        "country_codes": ["DE"],
     },
     {
         "name": "Premium Times",
         "feed_url": "https://www.premiumtimesng.com/feed",
         "hosts": {"premiumtimesng.com", "www.premiumtimesng.com"},
+        "region": "africa",
+        "country_codes": ["NG"],
     },
     {
         "name": "Channels TV",
         "feed_url": "https://www.channelstv.com/feed/",
         "hosts": {"channelstv.com", "www.channelstv.com"},
+        "region": "africa",
+        "country_codes": ["NG"],
     },
     {
         "name": "Punch Nigeria",
         "feed_url": "https://punchng.com/feed/",
         "hosts": {"punchng.com", "www.punchng.com", "rss.punchng.com"},
+        "region": "africa",
+        "country_codes": ["NG"],
     },
 )
 _RSS_CACHE: dict[str, Any] = {"expires_at": 0.0, "payload": None}
@@ -195,6 +228,7 @@ class CitizenReportSubmission(BaseModel):
     title: str = Field(min_length=3, max_length=160)
     description: str = Field(min_length=5, max_length=10_000)
     country_name: str = Field(min_length=2, max_length=100)
+    country_code: str = Field(min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
     location_label: str | None = Field(default=None, max_length=200)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
@@ -510,6 +544,7 @@ def _journalism_report_view(
         "title": report["title"],
         "description": report["description"],
         "country_name": report["country_name"],
+        "country_code": report["country_code"],
         "location_label": report["location_label"],
         "captured_at": report["captured_at"],
         "media_type": report["media_type"],
@@ -535,7 +570,8 @@ def _journalism_report_view(
 
 def _journalism_select() -> str:
     return """SELECT r.report_id, r.contributor_id, c.display_name, r.category,
-                     r.title, r.description, r.country_name, r.location_label,
+                     r.title, r.description, r.country_name, r.country_code,
+                     r.location_label,
                      r.latitude, r.longitude, r.captured_at, r.media_type, r.media_url,
                      r.media_content_type, r.media_sha256, r.report_sha256,
                      r.device_metadata_json, r.moderation_status, r.reviewer_note,
@@ -1172,6 +1208,8 @@ def _fetch_rss_source(source: dict[str, Any]) -> dict[str, Any]:
         )
         headlines.append({
             "source": source["name"],
+            "region": source["region"],
+            "country_codes": source["country_codes"],
             "title": title[:300],
             "publication_time": publication_time,
             "url": link,
@@ -1180,6 +1218,8 @@ def _fetch_rss_source(source: dict[str, Any]) -> dict[str, Any]:
             break
     return {
         "name": source["name"],
+        "region": source["region"],
+        "country_codes": source["country_codes"],
         "headlines": headlines,
         "error": None,
     }
@@ -1201,6 +1241,8 @@ async def _load_verified_feeds() -> dict[str, Any]:
         if isinstance(result, Exception):
             source_results.append({
                 "name": source["name"],
+                "region": source["region"],
+                "country_codes": source["country_codes"],
                 "headlines": [],
                 "error": str(result)[:240],
             })
@@ -1219,6 +1261,12 @@ async def _load_verified_feeds() -> dict[str, Any]:
     payload = {
         "headlines": headlines,
         "sources": source_results,
+        "filters": {
+            "regions": sorted({source["region"] for source in RSS_SOURCES}),
+            "country_codes": sorted({
+                code for source in RSS_SOURCES for code in source["country_codes"]
+            }),
+        },
         "source_errors": errors,
         "retrieved_at": datetime.now(timezone.utc).isoformat(),
         "cache_seconds": RSS_CACHE_SECONDS,
@@ -1236,8 +1284,36 @@ async def _load_verified_feeds() -> dict[str, Any]:
 
 
 @news_router.get("/verified-feeds")
-async def verified_news_feeds() -> dict[str, Any]:
-    return await _load_verified_feeds()
+async def verified_news_feeds(
+    region: str | None = Query(default=None, max_length=32),
+    country_code: str | None = Query(default=None, min_length=2, max_length=2),
+) -> dict[str, Any]:
+    if region and region.casefold() not in {source["region"] for source in RSS_SOURCES}:
+        raise HTTPException(status_code=422, detail="Unknown news region filter")
+    if country_code and country_code.upper() not in COUNTRY_CODES:
+        raise HTTPException(status_code=422, detail="Unknown ISO 3166-1 country code")
+    payload = await _load_verified_feeds()
+    region_filter = region.casefold() if region else None
+    country_filter = country_code.upper() if country_code else None
+    sources = [
+        source for source in payload["sources"]
+        if (not region_filter or source["region"] in {region_filter, "global"})
+        and (
+            not country_filter
+            or country_filter in source["country_codes"]
+            or source["region"] == "global"
+        )
+    ]
+    source_names = {source["name"] for source in sources}
+    return {
+        **payload,
+        "sources": sources,
+        "headlines": [
+            headline for headline in payload["headlines"]
+            if headline["source"] in source_names
+        ],
+        "selected_filter": {"region": region_filter, "country_code": country_filter},
+    }
 
 
 journalism_router = APIRouter(prefix=f"{API_PREFIX}/journalism")
@@ -1249,6 +1325,8 @@ async def register_contributor(
     request: Request,
 ) -> dict[str, Any]:
     _enforce_public_limit("journalism_registration", request, limit=5)
+    if registration.country_code.upper() not in COUNTRY_CODES:
+        raise HTTPException(status_code=422, detail="country_code must be a supported ISO 3166-1 alpha-2 code")
     display_name = registration.display_name.strip()
     if len(display_name) < 2:
         raise HTTPException(status_code=422, detail="Display name must contain at least two characters")
@@ -1322,6 +1400,9 @@ async def submit_citizen_report(
             status_code=422,
             detail="Confirm content rights and metadata disclosure before submitting",
         )
+    country_code = submission.country_code.upper()
+    if country_code not in COUNTRY_CODES:
+        raise HTTPException(status_code=422, detail="country_code must be a supported ISO 3166-1 alpha-2 code")
     try:
         captured_at = datetime.fromisoformat(submission.captured_at.replace("Z", "+00:00"))
     except ValueError as exc:
@@ -1378,6 +1459,7 @@ async def submit_citizen_report(
         "title": submission.title.strip(),
         "description": submission.description.strip(),
         "country_name": submission.country_name.strip(),
+        "country_code": country_code,
         "location_label": submission.location_label.strip() if submission.location_label else None,
         "latitude": submission.latitude,
         "longitude": submission.longitude,
@@ -1407,11 +1489,11 @@ async def submit_citizen_report(
             raise HTTPException(status_code=403, detail="This contributor account cannot submit reports")
         connection.execute(
             """INSERT INTO citizen_reports
-               (report_id, contributor_id, category, title, description, country_name,
+               (report_id, contributor_id, category, title, description, country_name, country_code,
                 location_label, latitude, longitude, captured_at, media_type, media_content_type,
                 media_data, media_sha256, report_sha256, device_metadata_json,
                 moderation_status, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)""",
             (
                 report_id,
                 submission.contributor_id,
@@ -1419,6 +1501,7 @@ async def submit_citizen_report(
                 submission.title.strip(),
                 submission.description.strip(),
                 submission.country_name.strip(),
+                country_code,
                 submission.location_label.strip() if submission.location_label else None,
                 submission.latitude,
                 submission.longitude,
@@ -1446,13 +1529,22 @@ async def submit_citizen_report(
 async def published_citizen_reports(
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10_000),
+    country_code: str | None = Query(default=None, min_length=2, max_length=2),
 ) -> dict[str, Any]:
+    if country_code and country_code.upper() not in COUNTRY_CODES:
+        raise HTTPException(status_code=422, detail="Unknown ISO 3166-1 country code")
+    where = " WHERE r.moderation_status = 'VERIFIED_PUBLISHED'"
+    parameters: list[Any] = []
+    if country_code:
+        where += " AND r.country_code = ?"
+        parameters.append(country_code.upper())
+    parameters.extend((limit, offset))
     with connect_database(DATABASE_PATH) as connection:
         rows = connection.execute(
             _journalism_select()
-            + """ WHERE r.moderation_status = 'VERIFIED_PUBLISHED'
-                ORDER BY r.published_at DESC, r.report_id DESC LIMIT ? OFFSET ?""",
-            (limit, offset),
+            + where
+            + """ ORDER BY r.published_at DESC, r.report_id DESC LIMIT ? OFFSET ?""",
+            parameters,
         ).fetchall()
     return {
         "reports": [
@@ -1461,6 +1553,7 @@ async def published_citizen_reports(
         ],
         "limit": limit,
         "offset": offset,
+        "country_code": country_code.upper() if country_code else None,
         "notice": "Only human-reviewed reports marked VERIFIED_PUBLISHED appear here.",
     }
 

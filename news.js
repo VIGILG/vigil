@@ -10,8 +10,8 @@ const $ = (selector) => document.querySelector(selector);
 let postById = new Map();
 let activePost = null;
 let posts = [];
-let moderationToken = "";
-let moderationMediaUrls = [];
+let ISO_COUNTRY_CODES = [];
+let RSS_COUNTRY_CODES = [];
 
 function stableStringify(value) {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
@@ -261,7 +261,14 @@ async function loadVerifiedFeeds() {
   feed.replaceChildren();
   $("#verified-feed-status").textContent = "Loading headlines from publisher RSS feeds…";
   try {
-    const data = await requestJson("/verified-feeds");
+    const params = new URLSearchParams();
+    const region = $("#rss-region-filter").value;
+    const countryCode = $("#rss-country-filter").value;
+    if (region) params.set("region", region);
+    if (countryCode) params.set("country_code", countryCode);
+    const query = params.toString();
+    const data = await requestJson(`/verified-feeds${query ? `?${query}` : ""}`);
+    populateFeedFilters(data.filters || {});
     const headlines = Array.isArray(data.headlines) ? data.headlines : [];
     for (const headline of headlines) {
       let url;
@@ -295,6 +302,67 @@ async function loadVerifiedFeeds() {
     feed.append(element("p", "verified-feed-empty", "Publisher headlines are temporarily unavailable."));
     $("#verified-feed-status").textContent = `Feed request failed: ${error.message}`;
   }
+}
+
+function countryName(code) {
+  try {
+    const locale = localStorage.getItem("vigil.language") || navigator.language || "en";
+    const name = new Intl.DisplayNames([locale], { type: "region" }).of(code) || code;
+    return name === code ? code : name;
+  } catch {
+    return code;
+  }
+}
+
+function appendCountryOptions(select, codes, includeAll = false) {
+  const selected = select.value;
+  select.replaceChildren();
+  if (includeAll) {
+    const all = element("option", "", "All countries");
+    all.value = "";
+    select.append(all);
+  }
+  [...new Set(codes)].sort((left, right) => countryName(left).localeCompare(countryName(right))).forEach((code) => {
+    const option = element("option", "", countryName(code));
+    option.value = code;
+    select.append(option);
+  });
+  select.value = [...select.options].some((option) => option.value === selected)
+    ? selected
+    : (select.id === "contributor-country-code" || select.id === "report-country") && codes.includes("NG")
+      ? "NG"
+      : "";
+}
+
+function populateFeedFilters(filters) {
+  const regionFilter = $("#rss-region-filter");
+  const region = regionFilter.value;
+  regionFilter.replaceChildren(element("option", "", "All regions"));
+  regionFilter.options[0].value = "";
+  for (const name of filters.regions || []) {
+    const option = element("option", "", name.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()));
+    option.value = name;
+    regionFilter.append(option);
+  }
+  regionFilter.value = [...regionFilter.options].some((option) => option.value === region) ? region : "";
+  RSS_COUNTRY_CODES = filters.country_codes || [];
+  appendCountryOptions($("#rss-country-filter"), RSS_COUNTRY_CODES, true);
+}
+
+async function loadCountryOptions() {
+  if (!ISO_COUNTRY_CODES.length) {
+    const response = await fetch("./countries.json", { cache: "force-cache" });
+    if (!response.ok) throw new Error(`Country list unavailable (HTTP ${response.status})`);
+    const data = await response.json();
+    if (!Array.isArray(data.codes) || !data.codes.includes("NG") || !data.codes.includes("US")) {
+      throw new Error("Country list is invalid or incomplete.");
+    }
+    ISO_COUNTRY_CODES = data.codes;
+  }
+  for (const id of ["contributor-country-code", "report-country", "published-country-filter"]) {
+    appendCountryOptions($(`#${id}`), ISO_COUNTRY_CODES, id === "published-country-filter");
+  }
+  if (RSS_COUNTRY_CODES.length) appendCountryOptions($("#rss-country-filter"), RSS_COUNTRY_CODES, true);
 }
 
 async function recordMetric(postId, eventType, watchSeconds = 0) {
@@ -628,7 +696,8 @@ async function submitCitizenReport(event) {
       category: $("#report-category").value,
       title: $("#report-title").value.trim(),
       description: $("#report-description").value.trim(),
-      country_name: $("#report-country").value.trim(),
+      country_code: $("#report-country").value,
+      country_name: $("#report-country").selectedOptions[0]?.textContent || $("#report-country").value,
       location_label: $("#report-location").value.trim() || null,
       latitude,
       longitude,
@@ -657,7 +726,7 @@ async function submitCitizenReport(event) {
     });
     status.textContent = `${result.notice} Report SHA-256: ${result.report_sha256}`;
     event.currentTarget.reset();
-    $("#report-country").value = "Nigeria";
+    $("#report-country").value = "NG";
     await Promise.all([loadContributorProfile(), loadPublishedJournalism()]);
   } catch (error) {
     status.textContent = `Report was not submitted: ${error.message}`;
@@ -672,7 +741,10 @@ async function loadPublishedJournalism() {
   feed.replaceChildren();
   status.textContent = "Loading human-reviewed reports…";
   try {
-    const result = await requestApi("/journalism/published?limit=30");
+    const params = new URLSearchParams({ limit: "30" });
+    const countryCode = $("#published-country-filter").value;
+    if (countryCode) params.set("country_code", countryCode);
+    const result = await requestApi(`/journalism/published?${params}`);
     for (const report of result.reports || []) {
       const card = element("article", "post-card journalism-report");
       const byline = element("div", "post-byline");
@@ -727,163 +799,6 @@ async function loadPublishedJournalism() {
   }
 }
 
-function clearModerationMedia() {
-  for (const url of moderationMediaUrls) URL.revokeObjectURL(url);
-  moderationMediaUrls = [];
-}
-
-async function loadModerationQueue() {
-  if (!moderationToken) return;
-  const queue = $("#moderation-queue");
-  clearModerationMedia();
-  queue.replaceChildren(element("p", "feed-message", "Loading pending reports…"));
-  try {
-    const result = await requestApi("/admin/journalism/pending?limit=50", {
-      headers: { "X-Admin-Token": moderationToken },
-    });
-    queue.replaceChildren();
-    if (!result.reports?.length) {
-      queue.append(element("p", "feed-message", "No pending reports."));
-      return;
-    }
-    for (const report of result.reports) {
-      const card = element("article", "moderation-report");
-      card.append(element("p", "eyebrow", `${report.category.replaceAll("_", " ")} · ${report.contributor_id}`));
-      card.append(element("h3", "", report.title));
-      card.append(element("p", "post-text", report.description));
-      card.append(element("p", "source-status", [
-        report.location_label || "Location not labeled",
-        report.country_name,
-        report.latitude !== null && report.longitude !== null ? `${report.latitude}, ${report.longitude}` : "",
-      ].filter(Boolean).join(" · ")));
-      card.append(element("p", "report-fingerprint", `Captured ${report.captured_at} · received ${report.created_at} · report SHA-256 ${report.report_sha256}`));
-      if (report.media_sha256) card.append(element("p", "report-fingerprint", `Media SHA-256 · ${report.media_sha256}`));
-      const metadata = element("details", "report-metadata");
-      const summary = element("summary", "", "Capture metadata (self-reported)");
-      const metadataContent = element("pre", "", JSON.stringify(report.device_metadata, null, 2));
-      metadata.append(summary, metadataContent);
-      card.append(metadata);
-      if (report.media_sha256) {
-        const previewStatus = element("p", "source-status", "Loading private media preview…");
-        card.append(previewStatus);
-        fetch(rootApiUrl(`/journalism/media/${encodeURIComponent(report.report_id)}`), {
-          headers: { "X-Admin-Token": moderationToken },
-          cache: "no-store",
-        }).then(async (response) => {
-          if (!response.ok) throw new Error(`Preview unavailable (HTTP ${response.status})`);
-          const blob = await response.blob();
-          const objectUrl = URL.createObjectURL(blob);
-          moderationMediaUrls.push(objectUrl);
-          const media = report.media_type === "photo" ? element("img", "post-media") : element("video", "post-media");
-          if (media instanceof HTMLImageElement) {
-            media.alt = `Pending evidence from ${report.contributor_id}`;
-            media.src = objectUrl;
-          } else {
-            media.controls = true;
-            media.preload = "metadata";
-            media.src = objectUrl;
-          }
-          previewStatus.replaceWith(media);
-        }).catch((error) => {
-          previewStatus.textContent = error.message;
-        });
-      }
-      const form = element("form", "moderation-review-form");
-      const noteLabel = element("label", "", "Reviewer note (required)");
-      const note = element("textarea");
-      note.minLength = 3;
-      note.maxLength = 2000;
-      note.required = true;
-      noteLabel.append(note);
-      const sanctionLabel = element("label", "", "Optional contributor action for rejected reports");
-      const sanction = element("select");
-      [
-        ["", "No account action"],
-        ["WARN", "Warn"],
-        ["SUSPEND", "Suspend"],
-        ["BAN", "Permanently ban"],
-      ].forEach(([value, label]) => {
-        const option = element("option", "", label);
-        option.value = value;
-        sanction.append(option);
-      });
-      sanction.value = report.category === "CORRUPTION_INJUSTICE" ? "WARN" : "";
-      sanctionLabel.append(sanction);
-      const actions = element("div", "moderation-actions");
-      [
-        ["VERIFIED_PUBLISHED", "Approve & publish"],
-        ["REJECTED_FORGERY", "Reject: suspected forgery"],
-        ["REJECTED_COPYRIGHT", "Reject: copyright"],
-      ].forEach(([status, label]) => {
-        const button = element("button", status === "VERIFIED_PUBLISHED" ? "button button-primary" : "button button-outline", label);
-        button.type = "button";
-        button.addEventListener("click", async () => {
-          if (!form.reportValidity()) return;
-          if (status === "VERIFIED_PUBLISHED" && !window.confirm("Publish this report after your human review?")) return;
-          button.disabled = true;
-          try {
-            await requestApi(`/admin/journalism/${encodeURIComponent(report.report_id)}/review`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "X-Admin-Token": moderationToken },
-              body: JSON.stringify({
-                moderation_status: status,
-                reviewer_note: note.value.trim(),
-                contributor_action: status === "VERIFIED_PUBLISHED" ? null : sanction.value || null,
-              }),
-            });
-            $("#moderation-status").textContent = `Report ${report.report_id} reviewed.`;
-            await Promise.all([loadModerationQueue(), loadPublishedJournalism()]);
-            await loadContributorProfile();
-          } catch (error) {
-            $("#moderation-status").textContent = `Review failed: ${error.message}`;
-            button.disabled = false;
-          }
-        });
-        actions.append(button);
-      });
-      form.append(noteLabel, sanctionLabel, actions);
-      card.append(form);
-      queue.append(card);
-    }
-  } catch (error) {
-    queue.replaceChildren(element("p", "feed-message is-error", `Could not load queue: ${error.message}`));
-    if (/401|403|admin/i.test(error.message)) {
-      moderationToken = "";
-      $("#moderation-contributor-tools").hidden = true;
-    }
-  }
-}
-
-async function unlockModeration(event) {
-  event.preventDefault();
-  moderationToken = $("#moderation-token").value.trim();
-  $("#moderation-token").value = "";
-  $("#moderation-status").textContent = "Checking admin access…";
-  $("#moderation-contributor-tools").hidden = false;
-  await loadModerationQueue();
-}
-
-async function moderateContributor(event) {
-  event.preventDefault();
-  const id = $("#moderation-contributor-id").value.trim();
-  const status = $("#moderation-status");
-  try {
-    const result = await requestApi(`/admin/contributors/${encodeURIComponent(id)}/moderate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Admin-Token": moderationToken },
-      body: JSON.stringify({
-        action: $("#moderation-contributor-action").value,
-        reason: $("#moderation-contributor-reason").value.trim(),
-        restore_revenue_eligibility: $("#restore-revenue-eligibility").checked,
-      }),
-    });
-    status.textContent = `Contributor action recorded: ${result.account_status}.`;
-    if (id === contributorId()) await loadContributorProfile();
-  } catch (error) {
-    status.textContent = `Contributor action failed: ${error.message}`;
-  }
-}
-
 function bindEvents() {
   $("#open-composer").addEventListener("click", () => {
     $("#post-form-status").textContent = "";
@@ -913,23 +828,14 @@ function bindEvents() {
     loadContributorProfile();
   });
   $("#refresh-journalism").addEventListener("click", loadPublishedJournalism);
-  $("#open-moderation").addEventListener("click", () => $("#moderation-dialog").showModal());
-  $("#open-moderation-secondary").addEventListener("click", () => $("#moderation-dialog").showModal());
-  $("#close-moderation").addEventListener("click", () => {
-    moderationToken = "";
-    $("#moderation-token").value = "";
-    clearModerationMedia();
-    $("#moderation-contributor-tools").hidden = true;
-    $("#moderation-dialog").close();
+  $("#published-country-filter").addEventListener("change", loadPublishedJournalism);
+  $("#rss-region-filter").addEventListener("change", loadVerifiedFeeds);
+  $("#rss-country-filter").addEventListener("change", loadVerifiedFeeds);
+  document.addEventListener("vigil:languagechange", () => {
+    loadCountryOptions().catch((error) => {
+      $("#contributor-register-status").textContent = `Country names could not be updated: ${error.message}`;
+    });
   });
-  $("#moderation-dialog").addEventListener("close", () => {
-    moderationToken = "";
-    $("#moderation-token").value = "";
-    clearModerationMedia();
-    $("#moderation-contributor-tools").hidden = true;
-  });
-  $("#moderation-unlock-form").addEventListener("submit", unlockModeration);
-  $("#moderation-contributor-form").addEventListener("submit", moderateContributor);
   $("#close-detail").addEventListener("click", () => $("#post-detail-dialog").close());
   $("#copy-content-hash").addEventListener("click", async () => {
     if (!activePost?.content_sha256) return;
@@ -954,6 +860,11 @@ async function init() {
   if (creatorId) {
     $("#creator-id").value = creatorId;
     $("#post-creator").value = creatorId;
+  }
+  try {
+    await loadCountryOptions();
+  } catch (error) {
+    $("#contributor-register-status").textContent = `Country list could not be loaded: ${error.message}`;
   }
   await Promise.all([
     loadPosts(),

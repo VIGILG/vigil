@@ -230,6 +230,7 @@ CREATE TABLE IF NOT EXISTS citizen_reports (
     title TEXT NOT NULL,
     description TEXT NOT NULL,
     country_name TEXT NOT NULL,
+    country_code TEXT NOT NULL DEFAULT 'NG' CHECK (length(country_code) = 2),
     location_label TEXT,
     latitude REAL CHECK (latitude BETWEEN -90 AND 90),
     longitude REAL CHECK (longitude BETWEEN -180 AND 180),
