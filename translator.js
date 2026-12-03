@@ -53,14 +53,7 @@
     }
   }
 
-  function syncCleanUrl(code) {
-    try {
-      const shortCode = code.split("-")[0];
-      const stripped = location.pathname.replace(/^\/[a-z]{2}(?:-[A-Z]{2})?(?=\/|$)/, "") || "/";
-      const nextPath = shortCode === "en" ? stripped : `/${shortCode}${stripped === "/" ? "/" : stripped}`;
-      if (nextPath !== location.pathname) history.replaceState(null, "", nextPath + location.search + location.hash);
-    } catch (_) {}
-  }
+  function syncCleanUrl(code) { try { const u = new URL(location.href); if (code === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', code); history.replaceState(null, '', u.toString()); } catch (_) {} }
 
   function applyFullPageLanguage(code, reloadIfReset = false) {
     const item = ALL_ITEMS.find((i) => i.code === code) || ALL_ITEMS[0];
@@ -76,13 +69,13 @@
     const combo = document.querySelector(".goog-te-combo");
     if (combo) {
       if (item.code === "en" && reloadIfReset) {
-        location.reload();
+        return;
         return;
       }
       combo.value = item.code;
       combo.dispatchEvent(new Event("change"));
     } else if (item.code !== "en" && reloadIfReset) {
-      location.reload();
+      return;
     }
   }
 
