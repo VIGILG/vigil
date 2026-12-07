@@ -1,10 +1,13 @@
-﻿"use strict";
+"use strict";
 (() => {
   const API_BASE = "https://" + "vigil-uzoa." + "onrender.com";
 
   async function fetchGeo(params) {
-    const qs = new URLSearchParams(params).toString();
-    const res = await fetch(`${API_BASE}/api/v1/geography?${qs}`);
+    const { level, ...rest } = params;
+    const pathMap = { states: "states", lgas: "lgas", wards: "wards", polling_units: "polling-units" };
+    const endpoint = pathMap[level] || level;
+    const qs = new URLSearchParams(rest).toString();
+    const res = await fetch(`${API_BASE}/api/v1/geography/${endpoint}${qs ? "?" + qs : ""}`);
     if (!res.ok) throw new Error("Geo fetch failed");
     const data = await res.json();
     return Array.isArray(data) ? data : (data.items || data.lgas || data.wards || data.polling_units || []);
