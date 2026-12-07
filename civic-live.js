@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const API_BASE = (localStorage.getItem("vigil.apiBaseUrl") || "https://onrender.com").replace(/\/+$/, "");
+  const API_BASE = (localStorage.getItem("vigil.apiBaseUrl") || "https://" + "vigil-uzoa." + "onrender.com").replace(/\/+$/, "");
 
   function replaceDemoLabels() {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -123,8 +123,8 @@
   }
 
   function init() {
-  const RENDER_URL = "https://onrender.com";
-  if ((localStorage.getItem("vigil.apiBaseUrl") || "").includes("localhost") || (localStorage.getItem("vigil.apiBaseUrl") || "") === "https://onrender.com") {
+  const RENDER_URL = "https://" + "vigil-uzoa." + "onrender.com";
+  if ((localStorage.getItem("vigil.apiBaseUrl") || "").includes("localhost") || (localStorage.getItem("vigil.apiBaseUrl") || "") === "https://" + "vigil-uzoa." + "onrender.com") {
     localStorage.removeItem("vigil.apiBaseUrl");
   }
   fetch(`${RENDER_URL}/api/v1/geography?level=states`).then((r) => {
