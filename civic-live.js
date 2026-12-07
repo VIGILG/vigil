@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 (() => {
   const API_BASE = (localStorage.getItem("vigil.apiBaseUrl") || "https://onrender.com").replace(/\/+$/, "");
 
