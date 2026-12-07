@@ -1,0 +1,123 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#193a36">
+    <meta name="description" content="VIGIL Vision Sanctuary & Guardian Commons — Watch visionary talks and read chapters on Earth & Spirit, Conscious Tech, and Sovereign Integrity.">
+    <title>VIGIL — Vision Sanctuary &amp; Guardian Commons</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="news.css">
+    <link rel="stylesheet" href="translator.css">
+    <script src="translator.js" defer></script>
+    <script src="monetization-config.js" defer></script>
+    <script src="install-app.js" defer></script>
+  </head>
+  <body>
+    <header class="news-header">
+      <a class="brand" href="sanctuary.html">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span>VIGIL <small>VISION SANCTUARY</small></span>
+      </a>
+      <div class="header-links">
+        <a class="header-link" href="index.html">Observer console</a>
+        <a class="header-link" href="news.html">News &amp; Community</a>
+        <a class="header-link" href="psephology.html">Forecasting &amp; Psephology</a>
+      </div>
+    </header>
+
+    <main class="page-shell">
+      <section class="intro-panel">
+        <p class="eyebrow">VISION SANCTUARY · GUARDIAN COMMONS · LIVING WORDS</p>
+        <h1>Watch &amp; Reflect.<br><span>Awakening Mind, Science &amp; Shared Humanity.</span></h1>
+        <p>Welcome to a calm, borderless sanctuary for visionary talks, read-along book chapters, and constructive wisdom across four pillars: <strong>Earth &amp; Spirit</strong>, <strong>Conscious Tech</strong>, <strong>Guardian Commons</strong>, and <strong>Awakening Talks</strong>.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+          <a href="#earth-spirit" class="button button-outline">Earth &amp; Spirit</a>
+          <a href="#conscious-tech" class="button button-outline">Conscious Tech</a>
+          <a href="#guardian-commons" class="button button-outline">Guardian Commons</a>
+          <a href="#watch-reflect" class="button button-outline">Watch &amp; Reflect</a>
+        </div>
+      </section>
+
+      <div id="sanctuary-pillars" style="display:grid;gap:22px;margin:22px 0;"></div>
+
+      <section class="ledger-card" style="margin:24px 0;">
+        <div id="vigil-ad-slot-1" style="min-height:90px;text-align:center;">
+          <small style="color:#64748b;">Sponsored Space · Supports free global access to VIGIL Vision Sanctuary</small>
+        </div>
+        <div style="margin-top:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+          <div>
+            <strong>Support the Vision Sanctuary &amp; Global Mission</strong>
+            <p style="margin:4px 0 0;font-size:13px;color:#475569;">Voluntary support sustains educational broadcasts, global translation, and community safety tools.</p>
+          </div>
+          <a href="#support-vigil" data-support-link class="button button-primary">Support This Mission</a>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+      (async () => {
+        const container = document.getElementById("sanctuary-pillars");
+        const resp = await fetch("data/sanctuary_library.json", { cache: "no-store" });
+        const data = await resp.json();
+        const savedNotes = JSON.parse(localStorage.getItem("vigil.sanctuaryNotes") || "{}");
+
+        function toEmbed(url) {
+          if (!url) return "";
+          const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{6,})/);
+          if (yt) return `<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:12px;background:#0f172a;"><iframe src="https://youtube-nocookie.com{yt[1]}?rel=0" loading="lazy" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe></div>`;
+          if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) return `<video controls preload="metadata" playsinline style="width:100%;border-radius:12px;background:#000;"><source src="${url}"></video>`;
+          return "";
+        }
+
+        container.innerHTML = (data.pillars || []).map((p) => {
+          const notes = (savedNotes[p.id] || []).map((n) => `<li style="padding:6px 10px;background:#f8fafc;border-radius:8px;margin-top:6px;font-size:13px;"><strong>${n.who}:</strong> ${n.msg}</li>`).join("");
+          const videoBlock = toEmbed(p.videoUrl) || `<div style="padding:20px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;color:#065f46;font-size:14px;"><strong>Video Broadcast Slot Ready:</strong> Add your YouTube or MP4 video URL to <code>"videoUrl"</code> under <code>${p.id}</code> in <code>data/sanctuary_library.json</code> to stream your talk right alongside this chapter.</div>`;
+          return `
+            <section id="${p.id}" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:16px;padding:22px;box-shadow:0 8px 24px rgba(15,23,42,.05);">
+              <p class="eyebrow">${p.badge}</p>
+              <h2 style="margin:4px 0 6px;">${p.title}</h2>
+              <p style="margin:0 0 16px;color:#475569;">${p.subtitle}</p>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;align-items:start;">
+                <div>${videoBlock}</div>
+                <article style="background:#fcfdfd;border:1px solid #e2e8f0;border-radius:12px;padding:18px;">
+                  <span style="font-size:11px;font-weight:700;color:#0f766e;text-transform:uppercase;">BOOK OF LIVING WORDS · READ ALONG</span>
+                  <h3 style="margin:6px 0 10px;font-size:18px;">${p.chapterTitle}</h3>
+                  <p style="margin:0;line-height:1.7;font-size:15px;color:#1e293b;">${p.chapterText}</p>
+                </article>
+              </div>
+              <div style="margin-top:16px;padding:12px;background:#f8fafc;border-radius:10px;">
+                <form data-pillar="${p.id}" style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <input name="who" placeholder="Your name or country (optional)" maxlength="50" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;flex:1 1 160px;">
+                  <input name="msg" placeholder="Write your reflection on this chapter or video..." required maxlength="300" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;flex:3 1 260px;">
+                  <button type="submit" class="button button-primary">Share Reflection</button>
+                </form>
+                <ul class="pillar-notes" style="list-style:none;padding:0;margin:8px 0 0;">${notes}</ul>
+              </div>
+            </section>
+          `;
+        }).join("");
+
+        container.querySelectorAll("form[data-pillar]").forEach((f) => {
+          f.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const id = f.dataset.pillar;
+            const who = (f.elements.who.value || "Sanctuary Visitor").trim().replace(/</g, "&lt;");
+            const msg = f.elements.msg.value.trim().replace(/</g, "&lt;");
+            if (!msg) return;
+            savedNotes[id] = savedNotes[id] || [];
+            savedNotes[id].push({ who, msg });
+            localStorage.setItem("vigil.sanctuaryNotes", JSON.stringify(savedNotes));
+            const li = document.createElement("li");
+            li.style.cssText = "padding:6px 10px;background:#f8fafc;border-radius:8px;margin-top:6px;font-size:13px;";
+            li.innerHTML = `<strong>${who}:</strong> ${msg}`;
+            f.parentElement.querySelector(".pillar-notes").appendChild(li);
+            f.reset();
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

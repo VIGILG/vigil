@@ -1,0 +1,40 @@
+﻿{
+  "pillars": [
+    {
+      "id": "earth-spirit",
+      "badge": "1 · EARTH & SPIRIT · THE NATURE LENS",
+      "title": "Living Cosmos & Sacred View",
+      "subtitle": "Understanding our shared home, natural harmony, and the stewardship of life on Earth.",
+      "videoUrl": "",
+      "chapterTitle": "Chapter I: The Earth as One Living Household",
+      "chapterText": "Every river, forest, and breath of air connects every nation into one living household. When we look through the Nature Lens, we realize that harming any corner of the Earth eventually touches us all, while healing our soil, water, and neighborhoods uplifts the whole human family. True wisdom begins when we treat creation with reverence, scientific care, and shared responsibility."
+    },
+    {
+      "id": "conscious-tech",
+      "badge": "2 · SCIENCE & TECH ENLIGHTENMENT",
+      "title": "Conscious Tech & Enlightened Lab",
+      "subtitle": "Guiding artificial intelligence, digital tools, and scientific discovery with human conscience.",
+      "videoUrl": "",
+      "chapterTitle": "Chapter II: Mind, Machine, and Future Sight",
+      "chapterText": "Technology amplifies whatever mindset guides it. In the Enlightened Lab, science and ethics walk hand in hand—using smartphones, networks, and data not to divide or deceive, but to illuminate truth, protect vulnerable communities, and educate future generations. A tool is only as wise as the heart that directs it."
+    },
+    {
+      "id": "guardian-commons",
+      "badge": "3 · PROTECTOR SPIRIT · GUARDIAN COMMONS",
+      "title": "Guardian Lens & Sovereign Spirit",
+      "subtitle": "Courageous integrity, peaceful vigilance, and standing for justice without hatred.",
+      "videoUrl": "",
+      "chapterTitle": "Chapter III: The Protector's Eye and Courage in Truth",
+      "chapterText": "To guard the common good requires both strength and compassion—the Lion's Shield paired with a calm, discerning mind. Protecting truth and community safety never means returning hatred for hatred; it means standing firm in integrity, documenting facts honestly, and refusing to let fear or corruption rule our future."
+    },
+    {
+      "id": "watch-reflect",
+      "badge": "4 · WATCH & REFLECT · AWAKENING TALKS",
+      "title": "Visionary Videos & Book of Living Words",
+      "subtitle": "Practical daily reflections for peace in our homes, workplaces, and nations.",
+      "videoUrl": "",
+      "chapterTitle": "Chapter IV: Building Heaven's Harmony in Everyday Action",
+      "chapterText": "Peace across the world begins with peace inside one human mind, one household, and one street. When we practice honesty in small things, listen before judging, and uplift our neighbors regardless of border or background, timeless ideals become visible reality right where we stand."
+    }
+  ]
+}
