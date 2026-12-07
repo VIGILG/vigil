@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "vigil-observer-shell-v6";
+const CACHE_NAME = "vigil-live-2026-v10";
 const APP_SHELL = [
   "./",
   "./index.html",

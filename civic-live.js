@@ -155,7 +155,7 @@
   }
 
   function init() {
-    fetch("https://" + "vigil-uzoa." + "https://onrender.com").catch(() => {});
+    fetch("https://" + "https://onrender.com").catch(() => {});
     injectSafeCivicForm();
   }
 
