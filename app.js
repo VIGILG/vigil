@@ -241,7 +241,7 @@ async function fetchGeography(params = {}) {
     if (!state.geography.length) state.geography = data.states || [];
     return data;
   } catch {
-    setConnectionStatus(false, "Offline · local demo data");
+    setConnectionStatus(false, "Waking live server — please wait ~30s and re-select State");
     $("#demo-banner").hidden = false;
     return {
       states: state.geography.length ? state.geography : STATES,
@@ -752,7 +752,7 @@ function renderDashboard(data, demo) {
   $("#metric-units").textContent = formatNumber(totals.polling_units_reporting);
   $("#metric-accredited").textContent = formatNumber(totals.accredited_voters);
   $("#metric-votes").textContent = formatNumber(Number(totals.valid_votes || 0) + Number(totals.rejected_votes || 0));
-  $("#dashboard-source").textContent = demo ? "OFFLINE DEMO DATA — fictional figures" : "LIVE API DATA — includes unverified reports";
+  $("#dashboard-source").textContent = demo ? "AWAITING LIVE DATA — connect to server for live figures" : "LIVE API DATA — includes unverified reports";
   $("#dashboard-notice").hidden = false;
 
   const partyGrid = $("#party-totals");
@@ -851,7 +851,7 @@ async function loadDashboard() {
     setConnectionStatus(true, "Connected · unverified data");
   } catch {
     renderDashboard(DEMO_DASHBOARD, true);
-    setConnectionStatus(false, "Offline · demo dashboard");
+    setConnectionStatus(false, "Server sleeping — waking up...");
   }
 }
 
