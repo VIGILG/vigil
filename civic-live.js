@@ -1,22 +1,65 @@
-"use strict";
+﻿"use strict";
 (() => {
-  const API_BASE = (localStorage.getItem("vigil.apiBaseUrl") || "https://" + "vigil-uzoa." + "onrender.com").replace(/\/+$/, "");
+  const API_BASE = "https://" + "vigil-uzoa." + "onrender.com";
 
-  function replaceDemoLabels() {
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const replacements = [
-      [/DEMO DATA\s*[—–-]?\s*Sample polling locations and dashboard figures are shown[^.]*\./gi, "LIVE CIVIC OBSERVATION — Monitoring 176,623 Polling Units across 8,809 Wards & 774 LGAs. Official election results are declared solely by statutory electoral authorities."],
-      [/\bDEMO DATA\b/g, "LIVE CIVIC MODE"],
-      [/\bDEMO ONLY\b/g, "VERIFIED LOCATION"]
-    ];
-    let node;
-    while ((node = walker.nextNode())) {
-      if (!node.nodeValue || !node.nodeValue.trim()) continue;
-      let updated = node.nodeValue;
-      for (const [pattern, target] of replacements) {
-        updated = updated.replace(pattern, target);
-      }
-      if (updated !== node.nodeValue) node.nodeValue = updated;
+  async function fetchGeo(params) {
+    const qs = new URLSearchParams(params).toString();
+    const res = await fetch(`${API_BASE}/api/v1/geography?${qs}`);
+    if (!res.ok) throw new Error("Geo fetch failed");
+    const data = await res.json();
+    return Array.isArray(data) ? data : (data.items || data.lgas || data.wards || data.polling_units || []);
+  }
+
+  function fillSelect(sel, items, placeholder, codeKeys, nameKeys) {
+    if (!sel) return;
+    sel.innerHTML = `<option value="">${placeholder}</option>` + items.map((item) => {
+      const code = codeKeys.map((k) => item[k]).find(Boolean) || "";
+      const name = nameKeys.map((k) => item[k]).find(Boolean) || code;
+      return `<option value="${code}">${name}</option>`;
+    }).join("");
+    sel.disabled = items.length === 0;
+  }
+
+  function wireLiveCascade() {
+    const stateSel = document.getElementById("state-select");
+    const lgaSel = document.getElementById("lga-select");
+    const wardSel = document.getElementById("ward-select");
+    const puSel = document.getElementById("pu-select") || document.getElementById("polling-unit-select");
+    if (!stateSel || !lgaSel) return;
+
+    stateSel.addEventListener("change", async () => {
+      const sc = stateSel.value;
+      fillSelect(lgaSel, [], sc ? "Loading LGAs from live database..." : "Select a state first", [], []);
+      fillSelect(wardSel, [], "Select an LGA first", [], []);
+      fillSelect(puSel, [], "Select a ward first", [], []);
+      if (!sc) return;
+      try {
+        const lgas = await fetchGeo({ level: "lgas", state_code: sc });
+        if (lgas.length) fillSelect(lgaSel, lgas, `Select LGA (${lgas.length} available)`, ["code", "lga_code"], ["name", "lga_name"]);
+      } catch (_) {}
+    });
+
+    lgaSel.addEventListener("change", async () => {
+      const lc = lgaSel.value;
+      fillSelect(wardSel, [], lc ? "Loading Wards..." : "Select an LGA first", [], []);
+      fillSelect(puSel, [], "Select a ward first", [], []);
+      if (!lc) return;
+      try {
+        const wards = await fetchGeo({ level: "wards", lga_code: lc });
+        if (wards.length) fillSelect(wardSel, wards, `Select Ward (${wards.length} available)`, ["code", "ward_code"], ["name", "ward_name"]);
+      } catch (_) {}
+    });
+
+    if (wardSel && puSel) {
+      wardSel.addEventListener("change", async () => {
+        const wc = wardSel.value;
+        fillSelect(puSel, [], wc ? "Loading Polling Units..." : "Select a ward first", [], []);
+        if (!wc) return;
+        try {
+          const pus = await fetchGeo({ level: "polling_units", ward_code: wc });
+          if (pus.length) fillSelect(puSel, pus, `Select Polling Unit (${pus.length} available)`, ["code", "polling_unit_code"], ["name", "polling_unit_name"]);
+        } catch (_) {}
+      });
     }
   }
 
@@ -108,35 +151,9 @@
     });
   }
 
-  async function refreshLiveStats() {
-    try {
-      const resp = await fetch(`${API_BASE}/api/v1/dashboard`);
-      if (!resp.ok) return;
-      const data = await resp.json();
-      const badge = document.getElementById("vigil-live-counts");
-      if (badge && data) {
-        const alerts = Number(data.open_alerts || 0);
-        const reports = Number(data.total_submissions || 0);
-        badge.textContent = `176,623 Polling Units · 8,809 Wards · ${reports} Field Reports · ${alerts} Active Safety Alerts`;
-      }
-    } catch (_) {}
-  }
-
   function init() {
-  const RENDER_URL = "https://" + "vigil-uzoa." + "onrender.com";
-  if ((localStorage.getItem("vigil.apiBaseUrl") || "").includes("localhost") || (localStorage.getItem("vigil.apiBaseUrl") || "") === "https://" + "vigil-uzoa." + "onrender.com") {
-    localStorage.removeItem("vigil.apiBaseUrl");
-  }
-  fetch(`${RENDER_URL}/api/v1/geography?level=states`).then((r) => {
-    if (r.ok) {
-      const st = document.querySelector("#state-select, select[name='state'], select[id*='state']");
-      if (st && st.value) st.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  }).catch(() => {});
-    replaceDemoLabels();
-    setTimeout(replaceDemoLabels, 900);
+    wireLiveCascade();
     injectSafeCivicForm();
-    refreshLiveStats();
   }
 
   document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", init) : init();
