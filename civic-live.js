@@ -123,6 +123,16 @@
   }
 
   function init() {
+  const RENDER_URL = "https://onrender.com";
+  if ((localStorage.getItem("vigil.apiBaseUrl") || "").includes("localhost") || (localStorage.getItem("vigil.apiBaseUrl") || "") === "https://onrender.com") {
+    localStorage.removeItem("vigil.apiBaseUrl");
+  }
+  fetch(`${RENDER_URL}/api/v1/geography?level=states`).then((r) => {
+    if (r.ok) {
+      const st = document.querySelector("#state-select, select[name='state'], select[id*='state']");
+      if (st && st.value) st.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }).catch(() => {});
     replaceDemoLabels();
     setTimeout(replaceDemoLabels, 900);
     injectSafeCivicForm();
