@@ -1,11 +1,9 @@
 ﻿"use strict";
 window.VIGIL_MONETIZATION = {
-  // Paste your sister's Paystack/Flutterwave/Selar link or Ko-fi link between the quotes below:
   supportUrl: "",
   supportLabel: "Support VIGIL Global Mission",
-  // Paste your Adsterra or Monetag <script src="..."></script> URL between the quotes below:
-  adScriptSrc: "",
-  adContainerId: ""
+  adScriptSrc: "https://bauval.org/21/d51331583bb06c93a71f5b91cee723b6",
+  adContainerId: "container-d51331583bb06c93a71f5b91cee723b6"
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -30,6 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const s = document.createElement("script");
       s.src = cfg.adScriptSrc;
       s.async = true;
+      s.setAttribute("fetchpriority", "high");
       s.setAttribute("data-cfasync", "false");
       slot.appendChild(s);
     }
