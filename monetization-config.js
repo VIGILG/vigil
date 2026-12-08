@@ -2,7 +2,7 @@
 window.VIGIL_MONETIZATION = {
   supportUrl: "",
   supportLabel: "Support VIGIL Global Mission",
-  adScriptSrc: "https://bauval.org/21/d51331583bb06c93a71f5b91cee723b6",
+  adScriptSrc: "https://bauval.org",
   adContainerId: "container-d51331583bb06c93a71f5b91cee723b6"
 };
 
