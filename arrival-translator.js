@@ -61,7 +61,7 @@
     if (!document.getElementById("vigil-gt-script")) {
       const s = document.createElement("script");
       s.id = "vigil-gt-script";
-      s.src = "https://google.com" + "/translate_a/element.js?cb=googleTranslateElementInit";
+      s.src = "https://translate.google." + "com/translate_a/element.js?cb=googleTranslateElementInit";
       s.async = true;
       document.body.appendChild(s);
     }

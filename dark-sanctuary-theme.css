@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --vigil-navy-bg: #0f172a;
   --vigil-navy-card: #1e293b;
   --vigil-navy-deep: #0b1220;
@@ -23,7 +23,7 @@ main section, article, aside, footer,
 .card, .panel, .box, .alert, .notice, .banner, .callout, .warning, .status, .pill, .badge,
 .console-card, .pillar-card, .news-card, .brief-card, .forecast-card,
 [class*="alert"], [class*="notice"], [class*="warning"], [class*="banner"], [class*="status"], [class*="info"], [class*="card"], [class*="panel"],
-div[style*="background"], p[style*="background"], span[style*="background"],
+div[style*="background"]:not(#vigil-ad-slot-1 *), p[style*="background"]:not(#vigil-ad-slot-1 *), span[style*="background"]:not(#vigil-ad-slot-1 *),
 #vigil-welcome-video-card, #vigil-golden-emblems-bar, #vigil-global-monetization-footer {
   background: var(--vigil-navy-card) !important;
   background-color: var(--vigil-navy-card) !important;
