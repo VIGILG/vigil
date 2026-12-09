@@ -1,6 +1,6 @@
-﻿"use strict";
+"use strict";
 window.VIGIL_MONETIZATION = {
-  chariowSupportUrl: "https://mychariow.store" + "/prd_m99m7ct6",
+  chariowSupportUrl: "https://vrwvjqmf." + "mychariow.store" + "/prd_m99m7ct6",
   selarSupportUrl: "",
   usdtTrc20Address: "TBesF3JHXDyVdEP94pNM488CfpbiKjZLRM",
   adScriptSrc: "https://bauval.org" + "/21/d51331583bb06c93a71f5b91cee723b6",
