@@ -1,40 +1,40 @@
 ﻿{
-  "pillars": [
-    {
-      "id": "earth-spirit",
-      "badge": "1 · EARTH & SPIRIT · THE NATURE LENS",
-      "title": "Living Cosmos & Sacred View",
-      "subtitle": "Understanding our shared home, natural harmony, and the stewardship of life on Earth.",
-      "videoUrl": "",
-      "chapterTitle": "Chapter I: The Earth as One Living Household",
-      "chapterText": "Every river, forest, and breath of air connects every nation into one living household. When we look through the Nature Lens, we realize that harming any corner of the Earth eventually touches us all, while healing our soil, water, and neighborhoods uplifts the whole human family. True wisdom begins when we treat creation with reverence, scientific care, and shared responsibility."
-    },
-    {
-      "id": "conscious-tech",
-      "badge": "2 · SCIENCE & TECH ENLIGHTENMENT",
-      "title": "Conscious Tech & Enlightened Lab",
-      "subtitle": "Guiding artificial intelligence, digital tools, and scientific discovery with human conscience.",
-      "videoUrl": "",
-      "chapterTitle": "Chapter II: Mind, Machine, and Future Sight",
-      "chapterText": "Technology amplifies whatever mindset guides it. In the Enlightened Lab, science and ethics walk hand in hand—using smartphones, networks, and data not to divide or deceive, but to illuminate truth, protect vulnerable communities, and educate future generations. A tool is only as wise as the heart that directs it."
-    },
-    {
-      "id": "guardian-commons",
-      "badge": "3 · PROTECTOR SPIRIT · GUARDIAN COMMONS",
-      "title": "Guardian Lens & Sovereign Spirit",
-      "subtitle": "Courageous integrity, peaceful vigilance, and standing for justice without hatred.",
-      "videoUrl": "",
-      "chapterTitle": "Chapter III: The Protector's Eye and Courage in Truth",
-      "chapterText": "To guard the common good requires both strength and compassion—the Lion's Shield paired with a calm, discerning mind. Protecting truth and community safety never means returning hatred for hatred; it means standing firm in integrity, documenting facts honestly, and refusing to let fear or corruption rule our future."
-    },
-    {
-      "id": "watch-reflect",
-      "badge": "4 · WATCH & REFLECT · AWAKENING TALKS",
-      "title": "Visionary Videos & Book of Living Words",
-      "subtitle": "Practical daily reflections for peace in our homes, workplaces, and nations.",
-      "videoUrl": "",
-      "chapterTitle": "Chapter IV: Building Heaven's Harmony in Everyday Action",
-      "chapterText": "Peace across the world begins with peace inside one human mind, one household, and one street. When we practice honesty in small things, listen before judging, and uplift our neighbors regardless of border or background, timeless ideals become visible reality right where we stand."
-    }
-  ]
+    "pillars":  [
+                    {
+                        "id":  "earth-spirit",
+                        "badge":  "1 · EARTH, COSMOS \u0026 HOMESCHOOL FOUNDATION",
+                        "title":  "Living Cosmos \u0026 Sacred Household",
+                        "subtitle":  "Foundation for the Education Network of Community Homeschoolers \u0026 Youth Right-Spirit-Mindset.",
+                        "videoUrl":  "",
+                        "chapterTitle":  "Chapter I: The Earth as One Living Household \u0026 Cosmic Family",
+                        "chapterText":  "Verse 1: Every river, forest, and breath of air connects every nation into one living household. When we look through the Nature Lens, we realize that harming any corner of the Earth eventually touches us all, while healing our soil, water, and neighborhoods uplifts the whole human family. True wisdom begins when we treat creation with reverence, scientific care, and shared responsibility.\n\nVerse 2: Nor does this living household stand alone in the vast universe; it is surrounded and sustained by celestial neighbors working in quiet harmony. Above the Earth shines the Sun—faithful elder light of our sky—whose radiance awakens photosynthesis in every green leaf, lifts ocean waters into life-giving rain, and nourishes every harvest.\n\nVerse 3: Beside the Earth move the Moon, the stars, and neighboring worlds, ordered in balance and offering new frontiers of scientific discovery, economic stewardship, and peaceful learning for young minds.\n\nVerse 4: Behind every orbit, atom, and living cell stands the unseen Creator of the universe—beyond physical eyes, ears, or speech—whose pure word speaks quietly within human conscience when the mind is still.\n\nVerse 5: Left untaught, raw unrefined impulse acts like a predator, turning science and power into error and harm. Yet through nursery, primary, and community homeschool education, we awaken a Charismatic Heart and Reborn Spirit-Mind rooted in true culture—dismissing evil through Justified Earth-Universal Science-Knowledge sown naturally by the Creator.\n\nVerse 6: This inward spark is the foundation of Right-Spirit-Mindset Activities for Youth Eternal Righteous Service—training children and youth to unite clear science with moral conscience, building a legacy of truth and peace that endures in this life and beyond."
+                    },
+                    {
+                        "id":  "conscious-tech",
+                        "badge":  "2 · SCIENCE \u0026 TECH ENLIGHTENMENT",
+                        "title":  "Conscious Tech \u0026 Enlightened Lab",
+                        "subtitle":  "Guiding artificial intelligence, digital tools, and scientific discovery with human conscience.",
+                        "videoUrl":  "",
+                        "chapterTitle":  "Chapter II: Mind, Machine, and Future Sight",
+                        "chapterText":  "Technology amplifies whatever mindset guides it. In the Enlightened Lab, science and ethics walk hand in hand—using smartphones, networks, and data not to divide or deceive, but to illuminate truth, protect vulnerable communities, and educate future generations. A tool is only as wise as the heart that directs it."
+                    },
+                    {
+                        "id":  "guardian-commons",
+                        "badge":  "3 · PROTECTOR SPIRIT · GUARDIAN COMMONS",
+                        "title":  "Guardian Lens \u0026 Sovereign Spirit",
+                        "subtitle":  "Courageous integrity, peaceful vigilance, and standing for justice without hatred.",
+                        "videoUrl":  "",
+                        "chapterTitle":  "Chapter III: The Protector\u0027s Eye and Courage in Truth",
+                        "chapterText":  "To guard the common good requires both strength and compassion—the Lion\u0027s Shield paired with a calm, discerning mind. Protecting truth and community safety never means returning hatred for hatred; it means standing firm in integrity, documenting facts honestly, and refusing to let fear or corruption rule our future."
+                    },
+                    {
+                        "id":  "watch-reflect",
+                        "badge":  "4 · WATCH \u0026 REFLECT · AWAKENING TALKS",
+                        "title":  "Visionary Videos \u0026 Book of Living Words",
+                        "subtitle":  "Practical daily reflections for peace in our homes, workplaces, and nations.",
+                        "videoUrl":  "",
+                        "chapterTitle":  "Chapter IV: Building Heaven\u0027s Harmony in Everyday Action",
+                        "chapterText":  "Peace across the world begins with peace inside one human mind, one household, and one street. When we practice honesty in small things, listen before judging, and uplift our neighbors regardless of border or background, timeless ideals become visible reality right where we stand."
+                    }
+                ]
 }
