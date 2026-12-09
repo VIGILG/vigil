@@ -1,0 +1,44 @@
+﻿:root {
+  --vigil-navy-bg: #0f172a;
+  --vigil-navy-card: #1e293b;
+  --vigil-navy-border: rgba(213, 167, 82, 0.35);
+  --vigil-text-main: #f8fafc;
+  --vigil-text-muted: #cbd5e1;
+  --vigil-gold: #F4CA76;
+  --vigil-teal: #2dd4bf;
+}
+
+html, body {
+  background-color: var(--vigil-navy-bg) !important;
+  color: var(--vigil-text-main) !important;
+}
+
+main, section, article, aside, header, footer,
+.card, .panel, .console-card, .pillar-card, .news-card, .brief-card,
+#vigil-welcome-video-card {
+  background-color: var(--vigil-navy-card) !important;
+  color: var(--vigil-text-main) !important;
+  border-color: var(--vigil-navy-border) !important;
+}
+
+h1, h2, h3, h4, strong {
+  color: #ffffff !important;
+}
+
+p, li, span, label, small, .subtitle {
+  color: var(--vigil-text-muted) !important;
+}
+
+a {
+  color: var(--vigil-gold);
+}
+
+input, select, textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border: 1px solid #475569 !important;
+}
+
+input::placeholder, textarea::placeholder {
+  color: #94a3b8 !important;
+}
