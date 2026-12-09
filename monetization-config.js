@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 window.VIGIL_MONETIZATION = {
   supportUrl: "",
   burkinaMobileMoney: "Orange Money (Burkina Faso): +226 44 34 58 51",
@@ -63,7 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  document.querySelectorAll("[data-support-link], a[href='#support-vigil']").forEach((el) => {
+  document.querySelectorAll("[data-support-link], a[href='#support'], a[href='#support-vigil']").forEach((el) => {
     el.addEventListener("click", (e) => {
       e.preventDefault();
       openSupportModal();
