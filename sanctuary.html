@@ -119,5 +119,34 @@
         });
       })();
     </script>
-  </body>
+  <script id="vigil-principle-glyphs">
+"use strict";
+document.addEventListener("DOMContentLoaded", () => {
+  const glyphs = {
+    "earth-spirit": `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true" style="flex-shrink:0;"><circle cx="32" cy="32" r="22" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><circle cx="24" cy="32" r="14" stroke="#D5A752" stroke-width="1.5"/><circle cx="40" cy="32" r="14" stroke="#D5A752" stroke-width="1.5"/><path d="M8 46 Q20 41 32 46 T56 46" stroke="rgba(244,202,118,0.5)" stroke-width="1.2" stroke-linecap="round"/><circle cx="32" cy="32" r="2.5" fill="#F4CA76"/></svg>`,
+    "conscious-tech": `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true" style="flex-shrink:0;"><polygon points="32,10 51,21 51,43 32,54 13,43 13,21" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><polygon points="32,16 46,32 32,48 18,32" stroke="#D5A752" stroke-width="1.5"/><line x1="13" y1="21" x2="51" y2="43" stroke="rgba(244,202,118,0.35)" stroke-width="1"/><line x1="51" y1="21" x2="13" y2="43" stroke="rgba(244,202,118,0.35)" stroke-width="1"/><circle cx="32" cy="32" r="2.5" fill="#F4CA76"/></svg>`,
+    "guardian-commons": `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true" style="flex-shrink:0;"><line x1="10" y1="44" x2="54" y2="44" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><path d="M32 12 L44 44 M32 12 L20 44" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><circle cx="32" cy="24" r="9" stroke="#D5A752" stroke-width="1.5"/><circle cx="32" cy="24" r="15" stroke="rgba(244,202,118,0.45)" stroke-width="1" stroke-dasharray="2 3"/><path d="M14 50 Q23 47 32 50 T50 50" stroke="#D5A752" stroke-width="1.4" stroke-linecap="round"/><circle cx="32" cy="24" r="2.8" fill="#F4CA76"/></svg>`,
+    "watch-reflect": `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true" style="flex-shrink:0;"><circle cx="32" cy="32" r="23" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><circle cx="32" cy="32" r="15" stroke="#D5A752" stroke-width="1.4"/><circle cx="32" cy="32" r="7" stroke="#D5A752" stroke-width="1.4"/><path d="M32 9 V55 M9 32 H55 M16 16 L48 48 M48 16 L16 48" stroke="rgba(244,202,118,0.35)" stroke-width="1"/><circle cx="32" cy="32" r="2.5" fill="#F4CA76"/></svg>`
+  };
+
+  function injectGlyphs() {
+    Object.entries(glyphs).forEach(([id, svg]) => {
+      const card = document.getElementById(id) || document.querySelector(`[data-pillar="${id}"], [data-pillar-id="${id}"]`);
+      if (card && !card.querySelector(".vigil-glyph-badge")) {
+        const heading = card.querySelector("h2, h3");
+        if (heading) {
+          const wrap = document.createElement("div");
+          wrap.className = "vigil-glyph-badge";
+          wrap.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:14px;background:#0f172a;border:1px solid rgba(213,167,82,0.5);margin-bottom:10px;box-shadow:0 6px 16px rgba(15,23,42,0.18);";
+          wrap.innerHTML = svg;
+          heading.parentElement.insertBefore(wrap, heading);
+        }
+      }
+    });
+  }
+  injectGlyphs();
+  setTimeout(injectGlyphs, 800);
+});
+</script>
+</body>
 </html>
