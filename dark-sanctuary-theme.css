@@ -62,3 +62,17 @@ input, select, textarea {
 body {
   top: 0px !important;
 }
+
+/* High-contrast dark navy fix for photo upload box, Forecasting Lab privacy/stats boxes, and Creator Reward Points */
+label[for*="photo"], label[for*="file"], .file-upload, .upload-zone, .dropzone,
+[class*="upload"], [class*="privacy"], [class*="metric"], [class*="stat"], [class*="reward"], [class*="points"],
+[id*="privacy"], [id*="stat"], [id*="metric"], [id*="reward"], [id*="points"],
+main div:not(#vigil-ad-slot-1):not(#vigil-ad-slot-1 *) {
+  background-color: #162238 !important;
+  color: #ffffff !important;
+  border-color: rgba(213, 167, 82, 0.4) !important;
+}
+
+#vigil-ad-slot-1, #vigil-ad-slot-1 * {
+  background-color: transparent !important;
+}
