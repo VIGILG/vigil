@@ -1,12 +1,8 @@
 ﻿"use strict";
 window.VIGIL_MONETIZATION = {
-  // 1. Your sister's Selar link (add this weekend when ready):
   supportUrl: "",
-  // 2. Burkina Faso Mobile Money (Orange Money / Moov Money) for local supporters:
-  burkinaMobileMoney: "Orange Money / Moov Money: +226 XX XX XX XX",
-  // 3. Your Trust Wallet USDT (TRC20) address for instant global supporters:
-  usdtTrc20Address: "TB_PASTE_YOUR_TRUST_WALLET_ADDRESS_HERE",
-  // 4. Live Adsterra Native Banner:
+  burkinaMobileMoney: "Orange Money (Burkina Faso): +226 44 34 58 51",
+  usdtTrc20Address: "TBesF3JHXDyVdEP94pNM488CfpbiKjZLRM",
   adScriptSrc: "https://bauval.org" + "/21/d51331583bb06c93a71f5b91cee723b6",
   adContainerId: "container-d51331583bb06c93a71f5b91cee723b6"
 };
@@ -24,7 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const cardBtn = cfg.supportUrl
       ? `<a href="${cfg.supportUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 16px;background:#0f766e;color:#fff;border-radius:8px;font-weight:700;text-decoration:none;">Support via Card / Bank (Nigeria &amp; Global)</a>`
-      : `<span style="font-size:13px;color:#64748b;">Card / Bank portal (Selar) activating soon — use Mobile Money or USDT below today.</span>`;
+      : `<span style="font-size:13px;color:#64748b;">Card / Bank portal (Selar) activating soon — use Orange Money or USDT below today.</span>`;
 
     modal.innerHTML = `
       <div style="background:#ffffff;color:#0f172a;max-width:560px;width:100%;max-height:90vh;overflow-y:auto;border-radius:16px;padding:24px;box-shadow:0 24px 48px rgba(0,0,0,.28);">
@@ -39,7 +35,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <div style="padding:14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;">
             <strong style="color:#065f46;">Option 1: Burkina Faso &amp; West Africa Mobile Money (XOF)</strong>
             <p style="margin:6px 0 8px;font-size:14px;font-family:monospace;">${cfg.burkinaMobileMoney}</p>
-            <button type="button" class="vigil-copy-btn" data-copy="${cfg.burkinaMobileMoney}" style="padding:6px 12px;background:#0f766e;color:#fff;border:0;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Copy Mobile Money Details</button>
+            <button type="button" class="vigil-copy-btn" data-copy="+22644345851" style="padding:6px 12px;background:#0f766e;color:#fff;border:0;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Copy Orange Money Number</button>
           </div>
 
           <div style="padding:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;">
