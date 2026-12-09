@@ -154,6 +154,32 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+    // Auto-inject Sponsored Space + Support VIGIL Global card on any page that doesn't already have #vigil-ad-slot-1
+  if (!document.getElementById("vigil-ad-slot-1")) {
+    const host = document.querySelector("main") || document.body;
+    const footerWrap = document.createElement("section");
+    footerWrap.id = "vigil-global-monetization-footer";
+    footerWrap.style.cssText = "margin:28px auto;max-width:1100px;padding:20px;border-radius:16px;background:#1e293b;border:1.5px solid rgba(213,167,82,0.45);color:#ffffff;";
+    footerWrap.innerHTML = `
+      <div style="margin-bottom:18px;">
+        <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.08em;color:#F4CA76;text-transform:uppercase;">SPONSORED SPACE</p>
+        <div id="vigil-ad-slot-1" style="min-height:90px;border-radius:12px;overflow:hidden;"></div>
+      </div>
+      <div style="padding:18px;border-radius:12px;background:#0f172a;border:1px solid rgba(213,167,82,0.4);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin:0 0 6px;font-size:18px;color:#ffffff;">Support VIGIL Global</h3>
+          <p style="margin:0;font-size:14px;color:#f1f5f9;">VIGIL Global is free for citizens, observers, and communities worldwide. Voluntary contributions sustain our servers, translation, and safety tools.</p>
+        </div>
+        <a href="#support-vigil" data-support-link="1" style="padding:12px 20px;border-radius:10px;background:#0f766e;color:#ffffff !important;font-weight:700;text-decoration:none;border:1px solid #F4CA76;white-space:nowrap;">Support This Mission</a>
+      </div>
+    `;
+    host.appendChild(footerWrap);
+    footerWrap.querySelector("[data-support-link]").addEventListener("click", (e) => {
+      e.preventDefault();
+      openSupportModal();
+    });
+  }
+
   if (cfg.adScriptSrc) {
     const slot = document.getElementById("vigil-ad-slot-1");
     if (slot) {

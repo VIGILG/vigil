@@ -1,44 +1,75 @@
 ﻿:root {
   --vigil-navy-bg: #0f172a;
   --vigil-navy-card: #1e293b;
-  --vigil-navy-border: rgba(213, 167, 82, 0.35);
-  --vigil-text-main: #f8fafc;
-  --vigil-text-muted: #cbd5e1;
+  --vigil-navy-deep: #0b1220;
+  --vigil-navy-border: rgba(213, 167, 82, 0.42);
+  --vigil-text-white: #ffffff;
+  --vigil-text-soft: #f1f5f9;
   --vigil-gold: #F4CA76;
   --vigil-teal: #2dd4bf;
 }
 
 html, body {
+  background: var(--vigil-navy-bg) !important;
   background-color: var(--vigil-navy-bg) !important;
-  color: var(--vigil-text-main) !important;
+  color: var(--vigil-text-white) !important;
 }
 
-main, section, article, aside, header, footer,
-.card, .panel, .console-card, .pillar-card, .news-card, .brief-card,
-#vigil-welcome-video-card {
+body *:not(svg):not(path):not(circle):not(polygon):not(line):not(rect):not(button):not(a):not(input):not(select):not(textarea) {
+  color: var(--vigil-text-soft) !important;
+}
+
+main, section, article, aside, header, footer, nav,
+.card, .panel, .box, .container, .wrapper, .modal-content,
+.console-card, .pillar-card, .news-card, .brief-card, .forecast-card,
+[class*="card"], [class*="panel"], [class*="box"], [class*="banner"],
+#vigil-welcome-video-card, #vigil-golden-emblems-bar, #vigil-global-monetization-footer {
+  background: var(--vigil-navy-card) !important;
   background-color: var(--vigil-navy-card) !important;
-  color: var(--vigil-text-main) !important;
+  color: var(--vigil-text-white) !important;
   border-color: var(--vigil-navy-border) !important;
 }
 
-h1, h2, h3, h4, strong {
+div[style*="background:#fff"], div[style*="background: #fff"],
+div[style*="background:#f8fafc"], div[style*="background: #f8fafc"],
+div[style*="background:#f0fdf4"], div[style*="background: #f0fdf4"],
+div[style*="background-color: rgb(255, 255, 255)"] {
+  background: var(--vigil-navy-deep) !important;
+  background-color: var(--vigil-navy-deep) !important;
+  color: var(--vigil-text-white) !important;
+  border-color: var(--vigil-navy-border) !important;
+}
+
+h1, h2, h3, h4, h5, h6, strong, b, th {
   color: #ffffff !important;
 }
 
-p, li, span, label, small, .subtitle {
-  color: var(--vigil-text-muted) !important;
+p, li, span, label, small, td, dt, dd, blockquote, .subtitle, .muted {
+  color: #f1f5f9 !important;
 }
 
 a {
-  color: var(--vigil-gold);
+  color: var(--vigil-gold) !important;
+}
+
+button, .btn, [role="button"] {
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(244, 202, 118, 0.45) !important;
 }
 
 input, select, textarea {
-  background-color: #0f172a !important;
-  color: #f8fafc !important;
-  border: 1px solid #475569 !important;
+  background-color: #0b1220 !important;
+  color: #ffffff !important;
+  border: 1px solid #64748b !important;
 }
 
 input::placeholder, textarea::placeholder {
-  color: #94a3b8 !important;
+  color: #cbd5e1 !important;
+}
+
+table, thead, tbody, tr, td, th {
+  background-color: var(--vigil-navy-card) !important;
+  color: #ffffff !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
 }
