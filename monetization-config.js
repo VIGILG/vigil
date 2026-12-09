@@ -1,24 +1,77 @@
-"use strict";
+﻿"use strict";
 window.VIGIL_MONETIZATION = {
+  // 1. Your sister's Selar link (add this weekend when ready):
   supportUrl: "",
-  supportLabel: "Support VIGIL Global Mission",
+  // 2. Burkina Faso Mobile Money (Orange Money / Moov Money) for local supporters:
+  burkinaMobileMoney: "Orange Money / Moov Money: +226 XX XX XX XX",
+  // 3. Your Trust Wallet USDT (TRC20) address for instant global supporters:
+  usdtTrc20Address: "TB_PASTE_YOUR_TRUST_WALLET_ADDRESS_HERE",
+  // 4. Live Adsterra Native Banner:
   adScriptSrc: "https://bauval.org" + "/21/d51331583bb06c93a71f5b91cee723b6",
   adContainerId: "container-d51331583bb06c93a71f5b91cee723b6"
 };
 
 document.addEventListener("DOMContentLoaded", () => {
   const cfg = window.VIGIL_MONETIZATION || {};
-  document.querySelectorAll("[data-support-link], a[href='#support-vigil']").forEach((el) => {
-    if (cfg.supportUrl) {
-      el.href = cfg.supportUrl;
-      el.target = "_blank";
-      el.rel = "noopener noreferrer";
-    } else {
-      el.addEventListener("click", (e) => {
-        e.preventDefault();
-        alert("Official Support Portal link is being finalized. Thank you for standing with VIGIL Global!");
-      });
+
+  function openSupportModal() {
+    let modal = document.getElementById("vigil-support-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "vigil-support-modal";
+      modal.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.72);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;";
+      document.body.appendChild(modal);
     }
+    const cardBtn = cfg.supportUrl
+      ? `<a href="${cfg.supportUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 16px;background:#0f766e;color:#fff;border-radius:8px;font-weight:700;text-decoration:none;">Support via Card / Bank (Nigeria &amp; Global)</a>`
+      : `<span style="font-size:13px;color:#64748b;">Card / Bank portal (Selar) activating soon — use Mobile Money or USDT below today.</span>`;
+
+    modal.innerHTML = `
+      <div style="background:#ffffff;color:#0f172a;max-width:560px;width:100%;max-height:90vh;overflow-y:auto;border-radius:16px;padding:24px;box-shadow:0 24px 48px rgba(0,0,0,.28);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <span style="background:#0f766e;color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;">SUPPORT VIGIL GLOBAL</span>
+          <button type="button" id="vigil-close-support" style="background:#f1f5f9;border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">✕ Close</button>
+        </div>
+        <h3 style="margin:0 0 8px;font-size:20px;">Stand With Civic Safety, Education &amp; World Unity</h3>
+        <p style="margin:0 0 14px;font-size:14px;color:#475569;">Every contribution sustains our 24/7 servers, multilingual translation, and community safety tools.</p>
+
+        <div style="display:grid;gap:12px;">
+          <div style="padding:14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;">
+            <strong style="color:#065f46;">Option 1: Burkina Faso &amp; West Africa Mobile Money (XOF)</strong>
+            <p style="margin:6px 0 8px;font-size:14px;font-family:monospace;">${cfg.burkinaMobileMoney}</p>
+            <button type="button" class="vigil-copy-btn" data-copy="${cfg.burkinaMobileMoney}" style="padding:6px 12px;background:#0f766e;color:#fff;border:0;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Copy Mobile Money Details</button>
+          </div>
+
+          <div style="padding:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;">
+            <strong>Option 2: Global Digital Dollar Support (USDT — TRC20 Network)</strong>
+            <p style="margin:6px 0 8px;font-size:12px;word-break:break-all;font-family:monospace;background:#fff;padding:8px;border-radius:6px;border:1px solid #e2e8f0;">${cfg.usdtTrc20Address}</p>
+            <button type="button" class="vigil-copy-btn" data-copy="${cfg.usdtTrc20Address}" style="padding:6px 12px;background:#1e293b;color:#fff;border:0;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Copy USDT (TRC20) Address</button>
+          </div>
+
+          <div style="padding:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;">
+            <strong>Option 3: Card &amp; International Bank Link</strong>
+            <div style="margin-top:8px;">${cardBtn}</div>
+          </div>
+        </div>
+      </div>
+    `;
+    modal.style.display = "flex";
+    document.getElementById("vigil-close-support").onclick = () => { modal.style.display = "none"; };
+    modal.onclick = (e) => { if (e.target === modal) modal.style.display = "none"; };
+    modal.querySelectorAll(".vigil-copy-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        navigator.clipboard?.writeText(b.dataset.copy);
+        b.textContent = "Copied!";
+        setTimeout(() => { b.textContent = "Copy"; }, 1800);
+      });
+    });
+  }
+
+  document.querySelectorAll("[data-support-link], a[href='#support-vigil']").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      openSupportModal();
+    });
   });
 
   if (cfg.adScriptSrc) {
