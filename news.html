@@ -277,5 +277,39 @@
       </div>
     </dialog>
   <script src="arrival-translator.js"></script>
+<script id="vigil-poverty-science-brief">
+"use strict";
+document.addEventListener("DOMContentLoaded", () => {
+  const host = document.getElementById("news-main") || document.querySelector("main");
+  if (!host || document.getElementById("vigil-solutions-brief-card")) return;
+
+  const card = document.createElement("section");
+  card.id = "vigil-solutions-brief-card";
+  card.style.cssText = "margin:20px 0;padding:22px;border-radius:16px;background:#1e293b;border:1.5px solid rgba(213,167,82,0.5);color:#ffffff;";
+  card.innerHTML = `
+    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#0f766e;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;">GLOBAL SOLUTIONS &amp; ECONOMIC SCIENCE BRIEF</span>
+    <h2 style="margin:10px 0 8px;font-size:20px;color:#ffffff;">Eliminating Mental &amp; Material Poverty Through Scientific Stewardship &amp; Global Apprenticeship</h2>
+    <p style="margin:0 0 12px;font-size:14px;color:#f1f5f9;line-height:1.7;"><strong>Core Vision:</strong> Science and technology can eliminate global poverty by digitizing the Learn-Then-Launch apprenticeship model—using transparent monitoring contracts and global mentorship networks to pair hands-on scientific and technical training with guaranteed start-up capital, turning every learner into a self-reliant builder who uplifts their community.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px;">
+      <div style="padding:14px;border-radius:12px;background:#0f172a;border:1px solid rgba(213,167,82,0.35);">
+        <strong style="color:#F4CA76;font-size:14px;">1. Early Homeschool &amp; Habit Science (Age 2+)</strong>
+        <p style="margin:6px 0 0;font-size:13px;color:#f1f5f9;line-height:1.6;">Nurturing mental and spiritual enlightenment from early childhood, tracking personal income and expenses strictly, running small skill experiments, and automating positive savings habits.</p>
+      </div>
+      <div style="padding:14px;border-radius:12px;background:#0f172a;border:1px solid rgba(213,167,82,0.35);">
+        <strong style="color:#F4CA76;font-size:14px;">2. Empirical Testing &amp; Proven Interventions</strong>
+        <p style="margin:6px 0 0;font-size:13px;color:#f1f5f9;line-height:1.6;">Applying Randomized Controlled Trials (RCTs) across agriculture, clean water, preventative health, universal education, women's empowerment, and asset-backed microfinance.</p>
+      </div>
+      <div style="padding:14px;border-radius:12px;background:#0f172a;border:1px solid rgba(213,167,82,0.35);">
+        <strong style="color:#F4CA76;font-size:14px;">3. Transparent Learn-Then-Launch Mentorship</strong>
+        <p style="margin:6px 0 0;font-size:13px;color:#f1f5f9;line-height:1.6;">Scaling master-to-youth mentorship across nations with transparent digital oversight against human error, followed by start-up capital to launch self-reliant builders.</p>
+      </div>
+    </div>
+    <div style="margin-top:14px;">
+      <a href="sanctuary.html#guardian-commons" style="display:inline-block;padding:9px 16px;border-radius:8px;background:#0f766e;color:#ffffff;font-weight:700;font-size:13px;text-decoration:none;border:1px solid #F4CA76;">Read Full Chapter III in Vision Sanctuary →</a>
+    </div>
+  `;
+  host.insertBefore(card, host.firstChild);
+});
+</script>
 </body>
 </html>
