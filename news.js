@@ -330,7 +330,7 @@ function appendCountryOptions(select, codes, includeAll = false) {
   select.value = [...select.options].some((option) => option.value === selected)
     ? selected
     : (select.id === "contributor-country-code" || select.id === "report-country") && codes.includes("NG")
-      ? "NG"
+      ? ""
       : "";
 }
 
