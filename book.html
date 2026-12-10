@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -14,32 +14,48 @@
       <a href="index.html">Observer Console</a>
       <a href="news.html">News Hub</a>
       <a href="psephology.html">Forecasting</a>
-      <a href="book.html">Sanctuary</a>
       <a href="#support-vigil" data-support-link="1" style="background:#0f766e;">Support Mission</a>
     </nav>
   </header>
   <div class="book-ad-banner"><div style="font-size:10px;color:#F4CA76;font-weight:700;">SPONSORED SPACE</div><div id="vigil-ad-slot-1"></div></div>
   <div class="book-controls-bar">
-    <label for="book-toc-select" style="font-size:13px;font-weight:700;color:#F4CA76;">Chapters:</label>
-    <select id="book-toc-select" class="book-toc-select"></select>
+    <select id="book-toc-select" class="book-toc-select" aria-label="Chapters"></select>
+    <select id="book-lang-select" class="book-lang-select" aria-label="Book Language">
+      <option value="en">🇬🇧 English (Original)</option>
+      <option value="fr">🇫🇷 Français (French)</option>
+      <option value="ig">🇳🇬 Igbo</option>
+      <option value="ha">🇳🇬 Hausa</option>
+      <option value="yo">🇳🇬 Yorùbá</option>
+      <option value="ar">🇸🇦 العربية (Arabic)</option>
+      <option value="es">🇪🇸 Español (Spanish)</option>
+      <option value="pt">🇵🇹 Português</option>
+      <option value="sw">🌍 Kiswahili</option>
+      <option value="zh-CN">🇨🇳 中文 (Chinese)</option>
+      <option value="hi">🇮🇳 हिन्दी (Hindi)</option>
+    </select>
     <div class="book-progress-wrap">
-      <div class="book-progress-meta"><span id="book-page-counter">Page 1</span><span id="book-progress-percent">0%</span></div>
+      <div class="book-progress-meta"><span id="book-page-counter">Front Cover</span><span id="book-progress-percent">0%</span></div>
       <div class="book-progress-track"><div id="book-progress-fill" class="book-progress-fill"></div></div>
     </div>
   </div>
   <main class="open-book-stage">
-    <div id="open-book-spread" class="open-book-spread">
+    <section id="book-cover-view" class="book-cover-card">
+      <div class="book-cover-badge">VIGIL GLOBAL · BOOK OF LIVING WORDS</div>
+      <h1 class="book-cover-title">VISION SANCTUARY<br>FOUR SACRED PILLARS</h1>
+      <p class="book-cover-sub">Civic Conscience, Ethical Science, Enlightened Prayer &amp; Shared Humanity</p>
+      <button type="button" class="book-cover-open-btn">📖 Open Physical Book →</button>
+    </section>
+    <div id="open-book-spread" class="open-book-spread" style="display:none;">
       <article id="book-leaf-left" class="book-leaf book-leaf-left"></article>
       <article id="book-leaf-right" class="book-leaf book-leaf-right"></article>
     </div>
   </main>
   <div class="book-turn-bar">
     <button type="button" id="book-prev-btn" class="book-turn-btn">← Previous Page</button>
-    <span style="font-size:12px;color:#cbd5e1;">Click left/right page or use ← / → arrow keys to turn pages</span>
+    <span style="font-size:12px;color:#cbd5e1;">Click left page to go back · Click right page to turn forward</span>
     <button type="button" id="book-next-btn" class="book-turn-btn">Next Page →</button>
   </div>
   <script src="monetization-config.js"></script>
-  <script src="arrival-translator.js"></script>
   <script src="book-data.js"></script>
   <script src="book.js"></script>
 </body>
