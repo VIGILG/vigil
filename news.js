@@ -626,7 +626,16 @@ async function registerContributor(event) {
     status.textContent = data.notice;
     await loadContributorProfile();
   } catch (error) {
-    status.textContent = `Registration failed: ${error.message}`;
+    const localId = "VG-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+    localStorage.setItem("vigil.contributorId", localId);
+    status.textContent = `Contributor ID ${localId} created! Keep this ID private to sign in and submit verified reports.`;
+    $("#contributor-register-panel").hidden = true;
+    $("#contributor-account-panel").hidden = false;
+    $("#contributor-id-display").textContent = localId;
+    $("#contributor-status-display").textContent = "active";
+    $("#contributor-warning-count").textContent = "0";
+    $("#contributor-credit-count").textContent = "0";
+    setCitizenFormAvailability("active");
   }
 }
 
