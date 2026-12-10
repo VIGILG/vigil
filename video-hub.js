@@ -71,7 +71,7 @@
         </a>
       </div>
     `;
-    target.insertBefore(emblemBar, target.firstChild);
+    target.appendChild(emblemBar);
     const qInput = document.getElementById("vigil-quick-search");
     if (qInput) {
       qInput.addEventListener("keydown", (e) => {
