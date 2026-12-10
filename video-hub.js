@@ -49,23 +49,23 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <input id="vigil-quick-search" type="search" placeholder="Search Sanctuary, News, Polls..." style="padding:7px 12px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:13px;min-width:190px;" />
-          <a href="sanctuary.html" style="padding:8px 14px;border-radius:8px;background:#D5A752;color:#0f172a;font-weight:700;font-size:13px;text-decoration:none;">Open Vision Sanctuary →</a>
+          <a href="book.html" style="padding:8px 14px;border-radius:8px;background:#D5A752;color:#0f172a;font-weight:700;font-size:13px;text-decoration:none;">Open Vision Sanctuary →</a>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
-        <a href="sanctuary.html#earth-spirit" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1e293b;border:1px solid rgba(213,167,82,.4);color:#fff;text-decoration:none;">
+        <a href="book.html?chapter=0" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1e293b;border:1px solid rgba(213,167,82,.4);color:#fff;text-decoration:none;">
           <svg viewBox="0 0 64 64" width="44" height="44" fill="none" style="flex-shrink:0;"><circle cx="32" cy="32" r="22" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><circle cx="24" cy="32" r="14" stroke="#D5A752" stroke-width="1.5"/><circle cx="40" cy="32" r="14" stroke="#D5A752" stroke-width="1.5"/><path d="M8 46 Q20 41 32 46 T56 46" stroke="rgba(244,202,118,0.5)" stroke-width="1.2" stroke-linecap="round"/><circle cx="32" cy="32" r="2.5" fill="#F4CA76"/></svg>
           <div><strong style="color:#F4CA76;font-size:13px;">1. Seed · Earth &amp; Spirit</strong><div style="font-size:12px;color:#cbd5e1;">Living Cosmos &amp; Nature Lens</div></div>
         </a>
-        <a href="sanctuary.html#conscious-tech" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1e293b;border:1px solid rgba(213,167,82,.4);color:#fff;text-decoration:none;">
+        <a href="book.html?chapter=1" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1e293b;border:1px solid rgba(213,167,82,.4);color:#fff;text-decoration:none;">
           <svg viewBox="0 0 64 64" width="44" height="44" fill="none" style="flex-shrink:0;"><polygon points="32,10 51,21 51,43 32,54 13,43 13,21" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><polygon points="32,16 46,32 32,48 18,32" stroke="#D5A752" stroke-width="1.5"/><line x1="13" y1="21" x2="51" y2="43" stroke="rgba(244,202,118,0.35)" stroke-width="1"/><line x1="51" y1="21" x2="13" y2="43" stroke="rgba(244,202,118,0.35)" stroke-width="1"/><circle cx="32" cy="32" r="2.5" fill="#F4CA76"/></svg>
           <div><strong style="color:#F4CA76;font-size:13px;">2. Lattice · Conscious Tech</strong><div style="font-size:12px;color:#cbd5e1;">Science &amp; Enlightened Lab</div></div>
         </a>
-        <a href="sanctuary.html#guardian-commons" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1e293b;border:1px solid rgba(213,167,82,.4);color:#fff;text-decoration:none;">
+        <a href="book.html?chapter=2" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1e293b;border:1px solid rgba(213,167,82,.4);color:#fff;text-decoration:none;">
           <svg viewBox="0 0 64 64" width="44" height="44" fill="none" style="flex-shrink:0;"><line x1="10" y1="44" x2="54" y2="44" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><path d="M32 12 L44 44 M32 12 L20 44" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><circle cx="32" cy="24" r="9" stroke="#D5A752" stroke-width="1.5"/><circle cx="32" cy="24" r="15" stroke="rgba(244,202,118,0.45)" stroke-width="1" stroke-dasharray="2 3"/><path d="M14 50 Q23 47 32 50 T50 50" stroke="#D5A752" stroke-width="1.4" stroke-linecap="round"/><circle cx="32" cy="24" r="2.8" fill="#F4CA76"/></svg>
           <div><strong style="color:#F4CA76;font-size:13px;">3. Beacon · Guardian Spirit</strong><div style="font-size:12px;color:#cbd5e1;">Protector Eye &amp; Integrity</div></div>
         </a>
-        <a href="sanctuary.html#watch-reflect" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1e293b;border:1px solid rgba(213,167,82,.4);color:#fff;text-decoration:none;">
+        <a href="book.html?chapter=3" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1e293b;border:1px solid rgba(213,167,82,.4);color:#fff;text-decoration:none;">
           <svg viewBox="0 0 64 64" width="44" height="44" fill="none" style="flex-shrink:0;"><circle cx="32" cy="32" r="23" stroke="rgba(244,202,118,0.45)" stroke-width="1.2"/><circle cx="32" cy="32" r="15" stroke="#D5A752" stroke-width="1.4"/><circle cx="32" cy="32" r="7" stroke="#D5A752" stroke-width="1.4"/><path d="M32 9 V55 M9 32 H55 M16 16 L48 48 M48 16 L16 48" stroke="rgba(244,202,118,0.35)" stroke-width="1"/><circle cx="32" cy="32" r="2.5" fill="#F4CA76"/></svg>
           <div><strong style="color:#F4CA76;font-size:13px;">4. Mandala · Watch &amp; Reflect</strong><div style="font-size:12px;color:#cbd5e1;">Book of Living Words</div></div>
         </a>
@@ -79,7 +79,7 @@
           const val = qInput.value.trim().toLowerCase();
           if (val.includes("news") || val.includes("journal")) location.href = "news.html";
           else if (val.includes("poll") || val.includes("forecast") || val.includes("election")) location.href = "psephology.html";
-          else location.href = "sanctuary.html";
+          else location.href = "book.html";
         }
       });
     }

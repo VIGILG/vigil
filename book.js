@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 (async () => {
   const data = await window.loadVigilBookData();
   const pages = [], chapterStarts = [];
@@ -15,7 +15,7 @@
     if (batch.length) pages.push({ chapterIndex: cIdx, pillar: chap.pillar, chapterTitle: chap.title, verses: batch });
   });
 
-  let cur = 0, lastAd = 0;
+  const urlChap = Number(new URLSearchParams(location.search).get('chapter')); let cur = (!isNaN(urlChap) && chapterStarts[urlChap]) ? chapterStarts[urlChap].pageIndex : 0, lastAd = 0;
   const spread = document.getElementById("open-book-spread");
   const left = document.getElementById("book-leaf-left");
   const right = document.getElementById("book-leaf-right");
