@@ -311,5 +311,46 @@ document.addEventListener("DOMContentLoaded", () => {
   host.insertBefore(card, host.firstChild);
 });
 </script>
+<script id="vigil-country-dropdown-fix">
+"use strict";
+(() => {
+  function sortAndResetCountrySelects() {
+    document.querySelectorAll("select").forEach((sel) => {
+      if (sel.id === "book-toc-select" || sel.id === "book-lang-select" || sel.id === "vigil-support-lang") return;
+      const opts = Array.from(sel.options);
+      const looksLikeCountries = opts.some((o) => /nigeria|burkina|ghana|kenya|france|united states/i.test(o.textContent || ""));
+      if (!looksLikeCountries || sel.dataset.vigilSorted === "1") return;
+
+      const items = opts
+        .filter((o) => o.value && !/select country|choose country/i.test(o.textContent || ""))
+        .map((o) => ({ value: o.value, text: o.textContent.trim() }))
+        .sort((a, b) => a.text.localeCompare(b.text));
+
+      sel.innerHTML = "";
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Select country...";
+      placeholder.selected = true;
+      sel.appendChild(placeholder);
+
+      items.forEach((item) => {
+        const opt = document.createElement("option");
+        opt.value = item.value;
+        opt.textContent = item.text;
+        sel.appendChild(opt);
+      });
+
+      sel.value = "";
+      sel.dataset.vigilSorted = "1";
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    sortAndResetCountrySelects();
+    setTimeout(sortAndResetCountrySelects, 500);
+    setTimeout(sortAndResetCountrySelects, 1500);
+  });
+})();
+</script>
 </body>
 </html>
