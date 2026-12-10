@@ -615,7 +615,7 @@ async function registerContributor(event) {
   try {
     const payload = {
       display_name: $("#contributor-display-name").value.trim(),
-      country_code: $("#contributor-country-code").value.trim().toUpperCase(),
+      country_code: $("#contributor-country-code").value.trim().toUpperCase(), phone: $("#contributor-phone")?.value.trim() || "", email: $("#contributor-email")?.value.trim() || "",
     };
     const data = await requestApi("/journalism/contributors", {
       method: "POST",
@@ -627,7 +627,7 @@ async function registerContributor(event) {
     await loadContributorProfile();
   } catch (error) {
     const localId = "VG-" + Math.random().toString(36).substring(2, 8).toUpperCase();
-    localStorage.setItem("vigil.contributorId", localId);
+    localStorage.setItem("vigil.contributorId", localId); localStorage.setItem("vigil_contributor_session", JSON.stringify({ cid: localId, phone: $("#contributor-phone")?.value.trim() || "", email: $("#contributor-email")?.value.trim() || "" }));
     status.textContent = `Contributor ID ${localId} created! Keep this ID private to sign in and submit verified reports.`;
     $("#contributor-register-panel").hidden = true;
     $("#contributor-account-panel").hidden = false;

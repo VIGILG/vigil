@@ -66,13 +66,21 @@
           <section class="contributor-card" aria-labelledby="contributor-heading">
             <p class="eyebrow">BORDERLESS CITIZEN JOURNALISM</p>
             <h2 id="contributor-heading">Contributor account &amp; evidence upload</h2>
-            <p class="helper-copy">Register with a display name and country code. No contact details are collected; account recovery is not available yet. Keep your Contributor ID private.</p>
+            <p class="helper-copy">Register with your display name, country, phone number, and email address for account verification and editorial reward payouts. Verified original contributions accrue Creator Rewards payable upon request once your verified balance exceeds $100 USD (after a 30-day review period; balances are non-interest-bearing commercial rewards and are not invested). Keep your Contributor ID private.</p>
             <div id="contributor-register-panel">
               <form id="contributor-register-form" class="journalism-form">
                 <label for="contributor-display-name">Display name</label>
                 <input id="contributor-display-name" name="display_name" minlength="2" maxlength="80" required>
                 <label for="contributor-country-code">Country</label>
                 <select id="contributor-country-code" name="country_code" required></select>
+                <label for="contributor-phone">Phone number (with country code)</label>
+                <input id="contributor-phone" name="phone" type="tel" placeholder="+226 XX XX XX XX" required>
+                <label for="contributor-email">Email address</label>
+                <input id="contributor-email" name="email" type="email" placeholder="you@example.com" required>
+                <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;margin-top:4px;cursor:pointer;">
+                  <input id="contributor-consent" type="checkbox" required style="margin-top:3px;">
+                  <span>I consent to VIGIL Global storing my contact details privately for verification and payout purposes, and I agree to the Creator Terms ($100 USD minimum payout threshold after 30-day verification; zero fake/forwarded media; no incentivized ad clicks; non-interest-bearing reward balance).</span>
+                </label>
                 <button class="button button-primary" id="register-contributor" type="submit">Create contributor ID</button>
                 <p id="contributor-register-status" class="form-status" role="status"></p>
               </form>
