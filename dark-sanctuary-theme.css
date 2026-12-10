@@ -76,3 +76,35 @@ main div:not(#vigil-ad-slot-1):not(#vigil-ad-slot-1 *) {
 #vigil-ad-slot-1, #vigil-ad-slot-1 * {
   background-color: transparent !important;
 }
+
+/* Mobile Android/iPhone fix: keep top nav pills strictly horizontal and prevent overlap */
+header, nav, .topbar, .app-header, [class*="nav"], [class*="header"] {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+}
+
+header a, nav a, [class*="nav"] a {
+  display: inline-flex !important;
+  align-items: center !important;
+  writing-mode: horizontal-tb !important;
+  text-orientation: mixed !important;
+  white-space: nowrap !important;
+  width: auto !important;
+  min-width: max-content !important;
+  padding: 6px 10px !important;
+  border-radius: 999px !important;
+  background-color: #1e293b !important;
+  border: 1px solid rgba(213, 167, 82, 0.45) !important;
+  font-size: 12.5px !important;
+}
+
+#vigil-open-lang-btn {
+  bottom: 68px !important;
+  right: 12px !important;
+  padding: 8px 12px !important;
+  font-size: 12px !important;
+}
