@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 (() => {
   const BANNED = /\b(kill|murder|bomb|slaughter|terrorist|idiot|stupid|fool|bastard|bitch|fuck|shit|whore|slut|die|burn them)\b/i;
 
@@ -59,7 +59,7 @@
           <p style="margin:0 0 10px;font-size:13px;color:#f1f5f9;">Sign in with your registered <strong>Contributor ID, Phone Number, and Email</strong> to upload on-scene breaking-news evidence (if you are in the event area) or post a global Community Reflection below this story.</p>
           <form id="vigil-login-form" style="display:grid;gap:8px;">
             <input id="lg-cid" type="text" required placeholder="Contributor ID (e.g. VG-1024) *" style="padding:8px;border-radius:8px;background:#0b1220;color:#fff;border:1px solid #64748b;">
-            <input id="lg-phone" type="tel" required placeholder="Registered Phone Number (with country code) *" style="padding:8px;border-radius:8px;background:#0b1220;color:#fff;border:1px solid #64748b;">
+            <input id="lg-phone" type="tel" required placeholder="Registered Phone Number (+ *** *** ****) *" style="padding:8px;border-radius:8px;background:#0b1220;color:#fff;border:1px solid #64748b;">
             <input id="lg-email" type="email" required placeholder="Registered Email Address *" style="padding:8px;border-radius:8px;background:#0b1220;color:#fff;border:1px solid #64748b;">
             <button type="submit" style="padding:10px;border-radius:10px;background:#0f766e;color:#fff;font-weight:800;border:1.5px solid #F4CA76;cursor:pointer;">Sign In to Continue →</button>
           </form>
